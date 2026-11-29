@@ -6,6 +6,8 @@ on:
     paths:
       - 'Code.gs'
       - 'Checkout.gs'
+      - 'AgreementView.gs'
+      - 'SignedAgreement.gs'
       - 'LeadSync.gs'
       - 'NetworkLead.gs'
       - 'appsscript.json'

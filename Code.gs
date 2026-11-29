@@ -30,7 +30,9 @@ var SHEET_HEADERS_ = [
   'client_submission_id',
   'parent_phone',
   'trial_conversion_receipt',
-  'lead_conversion_receipt'
+  'lead_conversion_receipt',
+  'signed_agreement_file_id',
+  'signed_agreement_snapshot_json'
 ];
 
 var REQUIRED_FIELDS_ = [
@@ -187,6 +189,10 @@ function extractRegistrationPayload_(body, properties) {
  * @return {{ok: boolean, registrationId: string}}
  */
 function saveRegistration(payload) {
+  return persistRegistration_(payload, null, false);
+}
+
+function persistRegistration_(payload, draftAgreement, fromDraft) {
   if (!payload || typeof payload !== 'object') {
     throw new Error('בקשה לא תקינה.');
   }
@@ -207,6 +213,8 @@ function saveRegistration(payload) {
 
   var registrationId = null;
   var signatureFile = null;
+  var agreementFile = null;
+  var agreement = draftAgreement;
   var record = null;
   var targetRow = null;
   try {
@@ -217,10 +225,16 @@ function saveRegistration(payload) {
 
     if (payload.trial_token && payload.lead_token) throw new Error('Conflicting conversion tokens');
     if (!payload.trial_token && !payload.lead_token) throw new Error('Personal payment-approved invitation required');
+    if (!fromDraft && payload.agreement_view != null) {
+      var token = payload.lead_token || payload.trial_token;
+      var response = checkoutRpc_('registration_payment_terms', {kind:payload.lead_token ? 'lead' : 'trial', token:token});
+      agreement = signedAgreementAtSubmission_(payload.agreement_view, normalized, response.terms);
+    }
     var leadReceipt = payload.lead_token ? reserveLeadRegistration_(payload, normalized) : '';
     var conversionReceipt = payload.trial_token ? reserveTrialConversion_(payload, normalized) : '';
     registrationId = Utilities.getUuid();
     signatureFile = saveSignature_(registrationId, signatureBlob);
+    if (agreement) agreementFile = storeSignedAgreement_(registrationId, agreement, normalized, signatureBlob);
 
     record = {
       registration_id: registrationId,
@@ -241,6 +255,8 @@ function saveRegistration(payload) {
       parent_email: normalized.parent_email,
       signature_file_id: signatureFile.getId(),
       signature_file_name: signatureFile.getName(),
+      signed_agreement_file_id: agreementFile ? agreementFile.getId() : '',
+      signed_agreement_snapshot_json: agreement ? JSON.stringify(agreement) : '',
       source: 'google_apps_script_webapp',
       crm_sync_status: 'pending',
       crm_synced_at: '',
@@ -254,12 +270,14 @@ function saveRegistration(payload) {
 
     targetRow = appendRegistration_(record);
   } catch (err) {
-    if (signatureFile) {
-      try {
-        signatureFile.setTrashed(true);
-      } catch (cleanupErr) {
-        // Best-effort cleanup only; the primary error is what matters.
-      }
+    // If the Sheet write committed but its response failed, preserve the indexed files.
+    var persisted = null, checked = false;
+    try { persisted = findRegistrationByClientSubmissionId_(normalized.client_submission_id); checked = true; }
+    catch (readError) { console.error('registration_write_requires_reconciliation'); }
+    if (checked && !persisted) {
+      [agreementFile, signatureFile].forEach(function (file) {
+        if (file) try { file.setTrashed(true); } catch (cleanupError) { console.error('registration_file_cleanup_failed'); }
+      });
     }
     throw new Error('לא הצלחנו לשמור את ההרשמה. נסו שוב בעוד מספר רגעים.');
   } finally {
@@ -544,6 +562,8 @@ function getRegistrationSheet_() {
 
 /** Adds only missing trailing headers; it never shifts or overwrites existing columns. */
 function ensureRegistrationHeaders_(sheet) {
+  var available = sheet.getMaxColumns();
+  if (available < SHEET_HEADERS_.length) sheet.insertColumnsAfter(available, SHEET_HEADERS_.length - available);
   var currentHeaders = sheet.getRange(1, 1, 1, SHEET_HEADERS_.length).getDisplayValues()[0];
   for (var i = 0; i < SHEET_HEADERS_.length; i++) {
     if (!currentHeaders[i]) {

@@ -30,9 +30,13 @@ function stageCheckoutDraft_(payload){
  var key=checkoutHash_(kind+':'+token+':'+n.client_submission_id),lock=LockService.getScriptLock();lock.waitLock(30000);
  try{
   var s=checkoutSheet_(),rows=checkoutRows_(s),i=rows.findIndex(function(r){return r[0]===key;});
-  if(i>=0){var old=JSON.parse(DriveApp.getFileById(rows[i][3]).getBlob().getDataAsString());if(JSON.stringify(old.payload)!==JSON.stringify(Object.assign({},n,kind==='lead'?{lead_token:token}:{trial_token:token})))throw Error('draft_changed');return {ok:true,checkout_token:old.receipt,payment_url:old.payment_url,state:rows[i][4]};}
+  if(i>=0){var old=JSON.parse(DriveApp.getFileById(rows[i][3]).getBlob().getDataAsString());if ((old.agreement || payload.agreement_view != null) && (!old.agreement || !payload.agreement_view || Object.keys(old.agreement.view).some(function(k){ return JSON.stringify(old.agreement.view[k]) !== JSON.stringify(payload.agreement_view[k]); }))) throw Error('draft_changed');
+    if(JSON.stringify(old.payload)!==JSON.stringify(Object.assign({},n,kind==='lead'?{lead_token:token}:{trial_token:token})))throw Error('draft_changed');return {ok:true,checkout_token:old.receipt,payment_url:old.payment_url,state:rows[i][4]};}
   if(rows.some(function(r){return r[9]===checkoutHash_(kind+':'+token)&&['pending','paid'].indexOf(r[4])>=0;}))throw Error('existing_checkout_resume_required');
   var receipt=(Utilities.getUuid()+Utilities.getUuid()).replace(/-/g,''),data={receipt:receipt,kind:kind,token:token,family_token:family,terms:checkoutTerms_(t.terms),payment_url:t.terms.payment_url||'',payload:Object.assign({},n,kind==='lead'?{lead_token:token}:{trial_token:token})};
+  if (payload.agreement_view != null) {
+    data.agreement = signedAgreementAtSubmission_(payload.agreement_view, n, t.terms);
+  }
   var folder=DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty('SIGNATURE_FOLDER_ID'));
   var file=folder.createFile(Utilities.newBlob(JSON.stringify(data),'application/json','pending-checkout-'+key+'.json'));
   s.appendRow([key,checkoutHash_(receipt),new Date(),file.getId(),'pending','',new Date(0),!family,'',checkoutHash_(kind+':'+token),false]);
@@ -70,14 +74,18 @@ function checkoutProcessRow_(row){
  try{v=s.getRange(row,1,1,CHECKOUT_HEADERS_.length).getValues()[0];if(v[7]!==true||v[4]==='completed'||Number(new Date(v[8]||0))>Date.now())return;s.getRange(row,7).setValue(new Date());s.getRange(row,9).setValue(new Date(Date.now()+300000));}finally{lock.releaseLock();}
  try{
   var d=JSON.parse(DriveApp.getFileById(v[3]).getBlob().getDataAsString()),t=checkoutRpc_('registration_payment_terms',{kind:d.kind,token:d.token});
-  if(checkoutTerms_(t.terms)!==d.terms){s.getRange(row,5).setValue('terms_changed');return;}
+  if (checkoutTerms_(t.terms) !== d.terms ||
+      (d.agreement && JSON.stringify(EnrollmentAgreement.view(t.terms,d.agreement.parent,d.agreement.student).sections[1]) !== JSON.stringify(d.agreement.view.sections[1]))) {
+    s.getRange(row,5).setValue('terms_changed');
+    return;
+  }
   var status=checkoutRpc_('registration_grow_status',{kind:d.kind,token:d.token,refresh:true});
   if(status.state==='checking'){Utilities.sleep(2000);status=checkoutRpc_('registration_grow_status',{kind:d.kind,token:d.token,refresh:false});}
   if(!status.can_complete)return;
   if(checkoutDeferred_(t.terms)&&!(status.paid===false&&status.state==='no_payment_required'&&status.no_payment_required===true&&status.deferred_recurring_start===true))throw Error('deferred_status_required');
   s.getRange(row,11).setValue(status.paid===true);
   s.getRange(row,5).setValue(status.paid===true?'paid':'pending');
-  var result=saveRegistration(d.payload);if(!result.ok||!result.registrationId)throw Error('save_failed');
+  var result=d.agreement ? persistRegistration_(d.payload, d.agreement, true) : saveRegistration(d.payload);if(!result.ok||!result.registrationId)throw Error('save_failed');
   s.getRange(row,5,1,2).setValues([['completed',result.registrationId]]);
  }finally{s.getRange(row,9).setValue('');}
 }
