@@ -25,7 +25,8 @@
 <link rel="stylesheet" href="./styles.css">
 <link rel="stylesheet" href="./forms.css?v=20261119-family-3">
 <link rel="stylesheet" href="./enrollment-payment.css?v=20261120-unified">
-<link rel="stylesheet" href="./apple-forms.css?v=20261121"></head>
+<link rel="stylesheet" href="./apple-forms.css?v=20261121"><style>#agreement-quote{line-height:1.6;margin-block:1rem 1.5rem}#agreement-quote h4{font-size:1.25rem;margin:0}#agreement-quote h5{font-size:1rem;margin:1rem 0 .25rem}#agreement-quote p{margin:.35rem 0}</style>
+</head>
 <body class="registration-page">
 <div id="form-loading-screen" role="status" aria-live="polite"><img src="./assets/logo.png" alt="MyTheMatix" width="144" height="144" fetchpriority="high"><span class="form-loading-line" aria-hidden="true"></span><span>מכינים לכם את הטופס…</span></div>
 
@@ -405,6 +406,7 @@
 
           <div class="form-group">
             <h3 class="form-group-title"><svg class="icon" aria-hidden="true"><use href="#icon-pen-line"/></svg> חתימת ההורה<span class="required-mark">*</span></h3>
+            <article id="agreement-quote" aria-label="הסכם הרשמה לתוכנית הלימודים"></article>
             <div class="signature-wrap" id="signature-wrap">
               <canvas id="signature-pad" aria-label="משטח לחתימת ההורה באמצעות עכבר או מגע"></canvas>
             </div>
@@ -453,9 +455,10 @@
 <script src="./enrollment-payment-config.js?v=20261111"></script>
 <script src="./payment-step.js?v=20261114" defer></script>
 <script src="./grow-confirmation.js?v=20261120-unified" defer></script>
-<script src="./checkout-flow.js?v=20261126-deferred-zero" defer></script>
-<script src="./enrollment-payment.js?v=20261126-deferred-zero" defer></script>
-<script src="./app.js?v=20261126-deferred-zero" defer></script>
+<script src="./checkout-flow.js?v=20261129-agreement" defer></script>
+<script defer src="./enrollment-agreement.js?v=20261129-1"></script>
+<script src="./enrollment-payment.js?v=20261129-agreement" defer></script>
+<script src="./app.js?v=20261129-agreement" defer></script>
 <script src="./form-steps.js?v=20261120-unified" defer></script>
 </body>
 </html>

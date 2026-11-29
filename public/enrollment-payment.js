@@ -74,7 +74,35 @@
       var note = document.createElement('p'); note.textContent = 'אם כבר שילמתם, אין לשלם שוב. פתיחת הקישור או השלמת ההרשמה אינן אישור שהתקבל תשלום.'; target.appendChild(note);
     }
   }
+  var signedView = null;
+  function prepareAgreement(terms) {
+    var target = document.getElementById('agreement-quote');
+    if (!target) return; // An older cached HTML document can still finish its original form.
+    function value(id) { var node=document.getElementById(id); return node ? node.value.trim() : ''; }
+    var parent = (value('parent_first_name') + ' ' + value('parent_last_name')).trim();
+    var student = (value('student_first_name') + ' ' + value('student_last_name')).trim();
+    var view = EnrollmentAgreement.view(terms, parent, student);
+    if (JSON.stringify(signedView) === JSON.stringify(view)) return;
+    target.replaceChildren();
+    function add(tag, text) {
+      var element = document.createElement(tag); element.textContent=text; target.appendChild(element);
+    }
+    add('h4','הסכם הרשמה לתוכנית הלימודים');
+    add('p','גרסת התקנון ' + view.version);
+    view.sections.forEach(function(section, index) {
+      add('h5', (index + 1) + '. ' + section[0]);
+      section[1].forEach(function(clause, n) { add('p', (index + 1) + '.' + (n + 1) + ' ' + clause); });
+    });
+    var priorTerms = document.getElementById('terms');
+    if (priorTerms) priorTerms.hidden = true;
+    signedView = view;
+  }
+  document.addEventListener('form-step-shown', function() { if (terms) prepareAgreement(terms); });
+  document.addEventListener('input', function(event) {
+    if (terms && /^(parent|student)_(first|last)_name$/.test(event.target.id)) prepareAgreement(terms);
+  });
   window.EnrollmentPayment = {
+    agreement: function () { return signedView; },
     isDeferred: function(){return ready&&terms&&terms.deferred_recurring_start===true;},
     init: function (kind, token) {
       if (!token) { var unavailable=document.querySelector('form'); if(unavailable){unavailable.hidden=true;unavailable.insertAdjacentHTML('beforebegin','<p>להרשמה לתוכנית נדרש קישור אישי מהמרכז. התשלום מופיע בשלב האחרון של ההרשמה.</p>');} return; }
@@ -120,6 +148,7 @@
           ready = true;
           if (window.FormPaymentStep) window.FormPaymentStep.configure(false);
           if (!terms) throw Error('missing_terms');
+          prepareAgreement(terms);
           resuming = r.registration_saved === true;
           var embedded = terms.new_siblings && window.parent !== window && new URLSearchParams(location.search).get('family_embed') === '1';
           if (embedded) { box.hidden=true; } else {

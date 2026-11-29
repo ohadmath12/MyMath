@@ -37,3 +37,20 @@ const legacyDraft=JSON.parse(files.get(legacyFile));const historicalTerms=JSON.p
 const beforeLegacy=saves;ctx.checkoutProcessRow_(legacyRow);
 assert.equal(rows[legacyRow-1][4],'terms_changed');assert.equal(saves,beforeLegacy);
 console.log('PASS legacy missing trial snapshot held even at current zero; no silent assumption about signed amount');
+
+// The signed draft freezes terms when the parent submits. A later callback gets that snapshot.
+for (const f of ['AgreementView.gs','SignedAgreement.gs']) vm.runInContext(await readFile(new URL('../'+f,import.meta.url),'utf8'),ctx);
+let savedAgreement;
+ctx.persistRegistration_=(p,a,fromDraft)=>{assert.equal(fromDraft,true);savedAgreement=a;return {ok:true,registrationId:p.client_submission_id};};
+ctx.normalizePayload_=p=>({...input,client_submission_id:p.client_submission_id,parent_name:'דוגמה',student_first_name:'בדיקה',student_last_name:'מקומית'});
+paid=false;family=false;terms.monthly_method='recurring';
+const view=ctx.EnrollmentAgreement.view(terms,'דוגמה','בדיקה מקומית'),signedInput={...input,lead_token:'8'.repeat(64),client_submission_id:randomUUID(),agreement_view:view};
+const signed=ctx.stageCheckoutDraft_(signedInput);
+const f=ctx.checkoutFind_(signed.checkout_token);
+const frozen=JSON.parse(files.get(f.values[3])).agreement;
+assert.equal(frozen.view.version,view.version);
+assert.equal(frozen.parent,'דוגמה');
+assert.equal(ctx.stageCheckoutDraft_(signedInput).checkout_token,signed.checkout_token);
+assert.throws(()=>ctx.stageCheckoutDraft_({...signedInput,agreement_view:{...view,sections:[]}}),/draft_changed/);
+paid=true;ctx.checkoutProcessRow_(f.row);assert.deepEqual(JSON.parse(JSON.stringify(savedAgreement)),frozen);
+console.log('PASS signed draft survives provider wait and retry, immutable consent and snapshot passed to finalized registration');

@@ -150,6 +150,13 @@
   canvas.addEventListener('touchend', endDraw);
   canvas.addEventListener('touchcancel', endDraw);
 
+  document.getElementById('registration-form').addEventListener('input', function(event) {
+    if (hasSignatureStroke && event.target.matches('input:not([type=hidden]),select,textarea')) {
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      hasSignatureStroke = false;
+    }
+  });
+
   document.getElementById('clear-signature').addEventListener('click', function () {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     hasSignatureStroke = false;
@@ -471,6 +478,12 @@
       turnstile_token: turnstileToken
     };
 
+    var agreementSection = document.getElementById('agreement-quote');
+    if (agreementSection) {
+      var view = window.EnrollmentPayment && window.EnrollmentPayment.agreement && window.EnrollmentPayment.agreement();
+      if (!view) { showFormError('יש לרענן את תנאי ההרשמה לפני החתימה.'); return; }
+      payload.agreement_view = view;
+    }
     setLoadingState(true);
 
     var payWindow=null;if(!familyEmbedded&&!(window.EnrollmentPayment&&window.EnrollmentPayment.isDeferred&&window.EnrollmentPayment.isDeferred())){payWindow=window.open('about:blank','mythematix-payment');if(payWindow)payWindow.opener=null;}
