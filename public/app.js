@@ -185,6 +185,8 @@
   var turnstileWidgetId = null;
   var turnstileToken = '';
   var prefillState = leadToken ? 'pending' : 'none';
+  var prefillRetries = 0;
+  var prefillRetryDelays = [1500, 4000];
   var prefillNotice = document.createElement('p');
   prefillNotice.setAttribute('role', 'status');
   form.prepend(prefillNotice);
@@ -196,12 +198,16 @@
   async function loadLeadPrefill(challenge) {
     prefillState = 'loading';
     turnstileToken = '';
+    var controller = new AbortController();
+    var timeout = setTimeout(function () { controller.abort(); }, 25000);
+    var status = 0;
     try {
       var response = await fetch(ENDPOINT.replace(/\/register$/, '/registration-prefill'), {
         method: 'POST', headers: {'Content-Type':'text/plain;charset=utf-8'}, cache:'no-store',
         body: JSON.stringify({lead_token:leadToken, turnstile_token:challenge}),
-        signal: AbortSignal.timeout(25000)
+        signal: controller.signal
       });
+      status = response.status;
       var result = await response.json();
       if (!response.ok || result.ok !== true || !result.fields) throw new Error('prefill_failed');
       ['parent_name','parent_phone','parent_email','student_first_name','student_last_name','class_name','school_name'].forEach(function (key) {
@@ -214,11 +220,37 @@
         field.value = value;
       });
       prefillState = 'ready';
-      prefillNotice.textContent = 'הפרטים שכבר מסרתם מולאו. בדקו אותם והשלימו את השדות שנותרו.';
+      updatePrefillNotice('הפרטים שכבר מסרתם מולאו. בדקו אותם והשלימו את השדות שנותרו.');
     } catch (error) {
+      if (prefillRetries < prefillRetryDelays.length && status !== 400) {
+        var delay = status === 429 ? 60000 : prefillRetryDelays[prefillRetries];
+        prefillRetries++;
+        prefillState = 'waiting';
+        updatePrefillNotice('טעינת הפרטים מתעכבת. ננסה שוב אוטומטית.');
+        setTimeout(function () {
+          prefillState = 'pending';
+          resetTurnstile();
+        }, delay);
+        return;
+      }
       prefillState = 'failed';
-      prefillNotice.textContent = 'לא הצלחנו לטעון את פרטי ההרשמה. רעננו את העמוד; אם הבעיה נמשכת, בקשו מאיתנו קישור אישי חדש.';
-    } finally { resetTurnstile(); }
+      updatePrefillNotice('לא הצלחנו לטעון את פרטי ההרשמה. אפשר לרענן ולנסות שוב עם אותו קישור. אם הבעיה נמשכת, פנו אלינו.');
+    } finally {
+      clearTimeout(timeout);
+    }
+    if (prefillState === 'ready') resetTurnstile();
+  }
+
+  function updatePrefillNotice(message) {
+    if (formError.textContent === prefillNotice.textContent && formError.classList.contains('visible')) {
+      if (prefillState === 'ready') {
+        formError.classList.remove('visible');
+        formError.textContent = '';
+      } else {
+        formError.textContent = message;
+      }
+    }
+    prefillNotice.textContent = message;
   }
 
 
@@ -241,6 +273,7 @@
       size: 'flexible',
       callback: function (token) {
         if (prefillState === 'pending') { loadLeadPrefill(token); return; }
+        if (leadToken && prefillState !== 'ready') return;
         turnstileToken = token;
         clearFieldError('turnstile');
         if(familyAwaitingSecurity){familyAwaitingSecurity=false;form.requestSubmit();}
