@@ -110,7 +110,12 @@ var SITE_URL_ = 'https://ohadmath12.github.io/MyMath/';
  *
  * @return {GoogleAppsScript.HTML.HtmlOutput}
  */
-function doGet() {
+function doGet(e) {
+  if (e && e.parameter && e.parameter.sign) {
+    return HtmlService.createHtmlOutput(manualAgreementPage_())
+      .setTitle('MyTheMatix — חתימת הורה')
+      .addMetaTag('viewport','width=device-width, initial-scale=1');
+  }
   var html =
     '<!DOCTYPE html>' +
     '<meta charset="utf-8">' +
