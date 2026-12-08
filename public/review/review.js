@@ -25,7 +25,12 @@
   }
   async function load() {
     const revision=++generation, kind=$('form').value, enrollment=['individual','family','sibling'].includes(kind);
-    $('route').disabled=!enrollment; $('note').textContent='טוענים את שדות הטופס…';
+    const marathon=kind==='marathon';
+    const route=$('route');
+    if(!route.querySelector('option[value="grow"]'))route.add(new Option('Grow','grow'));
+    for(const option of route.options)option.hidden=marathon?!['cash','grow'].includes(option.value):option.value==='grow';
+    if(route.selectedOptions[0]?.hidden)route.value=marathon?'grow':'recurring';
+    route.disabled=!enrollment&&!marathon; $('note').textContent='טוענים את שדות הטופס…';
     try {
       const url=new URL(sources[kind],location.href);
       if(!cache.has(url.href)){const response=await fetch(url,{credentials:'omit'});if(!response.ok)throw Error('load');cache.set(url.href,await response.text());}
@@ -52,8 +57,13 @@
       }else{
         if(kind==='trial'){const fields=[...form.querySelector('.grid').children];pages=[['פרטי הורה',markup(fields.slice(4))],['פרטי תלמיד',markup(fields.slice(0,4))],['אישור ושליחה',markup([...form.querySelectorAll('.note,#submit')])]];}
         else pages=[['פרטי הורה',markup([groups[0]])],['פרטי תלמיד',markup([groups[1]])],['אישור ושליחה',markup([form.querySelector('.submit-row')])]];
-        if(['trial','marathon'].includes(kind))pages.push(['תשלום',card('ממשיכים לתשלום מאובטח','המחשה בלבד: כאן מוצג הקישור בהתאם למחיר שסוכם.','לתשלום מאובטח')]);
-        pages.push(['הצלחה',card('הפרטים התקבלו','המחשה בלבד — לא נשלחו פרטים מהתצוגה הזו.')]);
+        if(marathon&&route.value==='cash'){
+          pages[2]=['אישור ושליחה',card('סוכם תשלום במזומן בסך 120 ₪','לאחר השליחה ניצור קשר לתיאום הקבוצה והמועד.','שליחת פרטי ההרשמה')];
+          const confirmation=section('cash-confirmation').content.firstElementChild.cloneNode(true);
+          confirmation.querySelector('[data-cash-amount]').textContent='120 ₪';
+          pages.push(['אישור הרשמה',confirmation.outerHTML]);
+        }else if(['trial','marathon'].includes(kind))pages.push(['תשלום',card('ממשיכים לתשלום מאובטח','המחשה בלבד: כאן מוצג הקישור בהתאם למחיר שסוכם.','לתשלום מאובטח')]);
+        if(!marathon||route.value!=='cash')pages.push(['הצלחה',card('הפרטים התקבלו','המחשה בלבד — לא נשלחו פרטים מהתצוגה הזו.')]);
       }
       $('note').textContent='שדות ונוסחים מתוך הטפסים הקיימים; מסכי התשלום והסטטוס הם המחשה ללא פרטי לקוחות או סכומים אישיים. לחתימה ולכפתורי הטופס אין פעולת שליחה. ביחיד בהוראת קבע: דוגמה בלבד — 480 ₪ לנובמבר 2026, 650 ₪ להמשך מ־10/12/2026.';
       show(Math.min(current,pages.length-1));

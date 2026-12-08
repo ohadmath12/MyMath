@@ -18,6 +18,7 @@ window.marathonTurnstileReady=function(){
 function schoolChanged(){var other=document.getElementById('school_name').value==='אחר';document.getElementById('school-other-field').hidden=!other;var input=document.getElementById('school_other');input.disabled=!other;input.required=other;}
 document.getElementById('school_name').addEventListener('change',schoolChanged);
 function showPayment(body){
+ success.querySelector('.cash-confirm')?.remove();
  // Reuse the same checkout panel safely when registering another child.
  var panelRoot=document.getElementById('marathon-payment');
  if(panelRoot.querySelectorAll)panelRoot.querySelectorAll('.form-progress, h2, .payment-step-saved').forEach(function(node){node.remove();});
@@ -43,7 +44,10 @@ form.addEventListener('submit',function(e){
  if(data.parent_phone===null||data.student_phone===null){showError('יש להזין מספר נייד ישראלי תקין, כולל קידומת.');return;}
  var canonical=JSON.stringify(data);if(canonical!==submittedPayload){submissionId=uuid();submittedPayload=canonical;}data.client_submission_id=submissionId;data.turnstile_token=challenge;
  pending=true;updateButton();button.textContent='שומרים את הבקשה…';
- submit(data).then(function(body){showPayment(body);form.hidden=true;success.hidden=false;success.focus();if(window.FormPaymentStep){window.FormPaymentStep.configure(!document.getElementById('payment-link').hidden);window.FormPaymentStep.show(document.getElementById('marathon-payment'));var another=document.getElementById('another');another.hidden=!!invitationToken;var notice=document.getElementById('payment-disclaimer');if(notice)notice.hidden=false;}submissionId='';submittedPayload='';}).catch(function(e){showError(e.message||'לא הצלחנו לשמור כרגע. נסו שוב.');}).finally(function(){pending=false;challenge='';button.textContent='שמירת פרטים והמשך לתשלום';if(window.turnstile&&widget!==undefined)window.turnstile.reset(widget);updateButton();});
+ submit(data).then(function(body){showPayment(body);form.hidden=true;success.hidden=false;success.focus();if(body.paymentStatus==='cash'){var card=document.getElementById('cash-confirmation').content.firstElementChild.cloneNode(true);
+card.querySelector('[data-cash-amount]').textContent=Number(body.amount).toLocaleString('he-IL')+' ₪';
+success.prepend(card);
+Array.from(success.children).forEach(function(child){child.hidden=child!==card&&child.id!=='another';});document.getElementById('another').hidden=!!invitationToken;}else if(window.FormPaymentStep){window.FormPaymentStep.configure(!document.getElementById('payment-link').hidden);window.FormPaymentStep.show(document.getElementById('marathon-payment'));var another=document.getElementById('another');another.hidden=!!invitationToken;var notice=document.getElementById('payment-disclaimer');if(notice)notice.hidden=false;}submissionId='';submittedPayload='';}).catch(function(e){showError(e.message||'לא הצלחנו לשמור כרגע. נסו שוב.');}).finally(function(){pending=false;challenge='';button.textContent=invitationToken?'שליחת פרטי ההרשמה':'שמירת פרטים והמשך לתשלום';if(window.turnstile&&widget!==undefined)window.turnstile.reset(widget);updateButton();});
 });
 if(isReturning){
  document.getElementById('another').hidden=true;
@@ -54,7 +58,10 @@ if(isReturning){
   var releaseLoading=window.FormLoading?window.FormLoading.hold():function(){};
   contextLoading=true;form.hidden=true;success.hidden=true;var oldLink=document.getElementById('payment-link');oldLink.hidden=true;oldLink.removeAttribute('href');refresh.disabled=true;contextStatus.textContent='בודקים את פרטי ההזמנה…';updateButton();
   submit({operation:'marathon_returning_context',invitation_token:invitationToken}).then(function(body){
-   var c=body.context;if(c&&c.legacy===true){isReturning=false;contextPanel.hidden=true;form.hidden=false;return;}if(!c||!c.event||!c.student)throw Error('לא ניתן לאמת את ההזמנה כרגע.');returningContext=c;registrationEventId=c.event.id;
+   var c=body.context;if(c&&c.legacy===true){isReturning=false;contextPanel.hidden=true;form.hidden=false;
+    form.querySelector('.submit-row h2').textContent='אישור פרטי ההרשמה';
+    form.querySelector('.submit-row .note').textContent='לאחר השליחה יוצג אופן התשלום שסוכם. ניצור קשר לתיאום הקבוצה והמועד.';
+    button.textContent='שליחת פרטי ההרשמה';return;}if(!c||!c.event||!c.student)throw Error('לא ניתן לאמת את ההזמנה כרגע.');returningContext=c;registrationEventId=c.event.id;
    contextHeading.textContent=c.student.first+' '+c.student.last+' — '+c.event.title;
    var date=new Intl.DateTimeFormat('he-IL',{timeZone:c.event.timezone,day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(c.event.starts_at));
    contextDetails.textContent=date+' · תשלום חד־פעמי '+(c.event.quoted_agorot/100).toLocaleString('he-IL')+' ₪';

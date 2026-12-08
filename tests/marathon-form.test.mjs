@@ -8,7 +8,13 @@ function setup(fetchImpl){
  const elements={},timers=new Map(),calls=[];let challenge,uuid=0,id=0;
  function element(){return{value:'',hidden:false,disabled:false,textContent:'',listeners:{},removeAttribute(name){delete this[name];},addEventListener(t,f){this.listeners[t]=f;},focus(){},reportValidity(){return true;},reset(){}};}
  const document={getElementById(id){return elements[id]??=element();}};
- document.getElementById('success-card').hidden=true;
+ const success=document.getElementById('success-card');
+ success.hidden=true;
+ success.children=[];
+ success.querySelector=()=>null;
+ success.prepend=card=>success.children.unshift(card);
+ document.getElementById('cash-confirmation').content={firstElementChild:{cloneNode:()=>({querySelector:()=>document.getElementById('cash-test-amount')})}};
+
  const fields={student_first_name:'בדיקת',student_last_name:'מערכת',parent_phone:'050-0000000',student_phone:'',parent_name:'הורה',school_name:'קציר, קריית אונו',class_name:'י״א',units:'5 יח״ל',exam_date:'2099-02-20'};
  const window={MYTHEMATIX_CONFIG:{apiEndpoint:'https://gateway.test/api/register',turnstileSiteKey:'public'},turnstile:{render(_s,opts){challenge=opts.callback;return 1;},reset(){}}};
  vm.runInNewContext(source,{document,window,location:{hash:'',href:'https://form.test/marathons/?event=old-link'},URL,URLSearchParams,Promise,AbortController,crypto:{randomUUID:()=>`uuid-${++uuid}`},FormData:class{forEach(fn){Object.entries(fields).forEach(([k,v])=>fn(v,k));}},fetch:(url,options)=>{calls.push({url,options});return fetchImpl(calls.length,options);},setTimeout(fn){timers.set(++id,fn);return id;},clearTimeout:i=>timers.delete(i)});window.marathonTurnstileReady();
@@ -41,4 +47,4 @@ test('final payment step preserves another-child action and unpaid disclaimer',a
  t.elements.another={hidden:false};t.token();t.send();await flush();
  assert.deepEqual(configured,[true]);assert.equal(shown.length,1);assert.equal(t.elements.another.hidden,false);assert.equal(t.elements['payment-disclaimer'].hidden,false);
 });
-test('cash confirmation skips Grow and states the agreed unpaid amount',async()=>{const t=setup(()=>Promise.resolve({ok:true,json:async()=>({ok:true,paymentStatus:'cash',amount:75})}));t.token();t.send();await flush();assert.equal(t.elements['payment-link'].hidden,true);assert.match(t.elements['payment-message'].textContent,/75.*טרם/);});
+test('cash confirmation skips Grow and states the agreed unpaid amount',async()=>{const t=setup(()=>Promise.resolve({ok:true,json:async()=>({ok:true,paymentStatus:'cash',amount:75})}));t.token();t.send();await flush();assert.equal(t.elements['payment-link'].hidden,true);assert.equal(t.elements['cash-test-amount'].textContent,'75 ₪');assert.equal(t.elements['success-card'].children[0].hidden,false);});
