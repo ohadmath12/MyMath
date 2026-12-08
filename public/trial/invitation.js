@@ -2,6 +2,11 @@
 window.trialInviteToken=new URLSearchParams(location.hash.slice(1)).get('invite');
 window.trialInviteReady=false;
 window.trialInviteTerms=null;
+function trialInvitationLabel(terms){
+ if(terms.duration_minutes===120)return 'שיעור ניסיון · שעתיים';
+ if(terms.duration_minutes===60)return 'שיעור ניסיון · שעה';
+ return 'שיעור הניסיון שסוכם';
+}
 window.trialInviteRpc=async function(name,args){
  const c=window.ENROLLMENT_PAYMENT_CONFIG;
  const response=await fetch(`${c.url}/rest/v1/rpc/${name}`,{method:'POST',headers:{apikey:c.key,'Content-Type':'application/json'},body:JSON.stringify(args)});
@@ -13,8 +18,8 @@ window.showPersonalTrialPayment=function(data){
  const note=document.createElement('p');
  const cash=data.payment_method==='cash';
  const price=new Intl.NumberFormat('he-IL',{style:'currency',currency:'ILS'}).format(data.amount_agorot/100);
- note.textContent=data.paid?'התשלום כבר תועד במערכת. אין לשלם שוב.':data.needs_review?'הפרטים נקלטו לבדיקה כדי למנוע כפילות. ניצור איתכם קשר לפני המשך התשלום.':`מחיר שיעור הניסיון שסוכם: ${price}. התשלום חד־פעמי, בנפרד מההרשמה למסגרת קבועה. אם כבר שילמתם, אין לשלם שוב — פנו אלינו לאישור.`;
- if(cash&&!data.paid&&!data.needs_review)note.textContent=`הפרטים נקלטו. מחיר שיעור הניסיון שסוכם: ${price}, לתשלום במזומן מול המרכז. אין צורך להזין אשראי. מילוי הטופס אינו אישור שהתקבל תשלום או שיבוץ קבוע.`;
+ note.textContent=data.paid?'התשלום כבר תועד במערכת. אין לשלם שוב.':data.needs_review?'הפרטים נקלטו לבדיקה כדי למנוע כפילות. ניצור איתכם קשר לפני המשך התשלום.':`${trialInvitationLabel(data)} · ${price}. התשלום חד־פעמי, בנפרד מההרשמה למסגרת קבועה. אם כבר שילמתם, אין לשלם שוב — פנו אלינו לאישור.`;
+ if(cash&&!data.paid&&!data.needs_review)note.textContent=`הפרטים נקלטו. ${trialInvitationLabel(data)} · ${price}, לתשלום במזומן מול המרכז. אין צורך להזין אשראי. מילוי הטופס אינו אישור שהתקבל תשלום או שיבוץ קבוע.`;
  container.append(note);
  if(!cash&&data.payment_url&&!data.paid&&!data.needs_review){
   const u=new URL(data.payment_url);
@@ -33,9 +38,9 @@ if(window.trialInviteToken){
   if(window.FormPaymentStep)window.FormPaymentStep.configure(data.payment_method!=='cash'&&!data.paid&&!data.needs_review);
   const cash=data.payment_method==='cash';
  const price=new Intl.NumberFormat('he-IL',{style:'currency',currency:'ILS'}).format(data.amount_agorot/100);
-  priceNote.textContent=`מחיר שיעור הניסיון שסוכם: ${price}, בתשלום חד־פעמי. לאחר אישור הפרטים תעברו לשלב התשלום המאובטח. מילוי הטופס אינו אישור שיבוץ או תשלום.`;
-  if(cash)priceNote.textContent=`מחיר שיעור הניסיון שסוכם: ${price}, לתשלום במזומן. אין צורך באשראי. אישור הפרטים אינו אישור שהתקבל תשלום או שיבוץ.`;
-  const badge=document.createElement('p');badge.className='note';badge.textContent=`מחיר אישי לשיעור הניסיון: ${price}`;f.before(badge);
+  priceNote.textContent=`${trialInvitationLabel(data)} · ${price}, בתשלום חד־פעמי. לאחר אישור הפרטים תעברו לשלב התשלום המאובטח. מילוי הטופס אינו אישור שיבוץ או תשלום.`;
+  if(cash)priceNote.textContent=`${trialInvitationLabel(data)} · ${price}, לתשלום במזומן. אין צורך באשראי. אישור הפרטים אינו אישור שהתקבל תשלום או שיבוץ.`;
+  const badge=document.createElement('p');badge.className='note';badge.textContent=`${trialInvitationLabel(data)} · ${price}`;f.before(badge);
   if(data.submitted){msg.textContent='הפרטים כבר נקלטו. אין צורך לשלוח טופס נוסף.';window.showPersonalTrialPayment(data);return;}
   if(data.prefill){for(const [name,value] of Object.entries(data.prefill)){if(!value)continue;const input=f.elements.namedItem(name);if(!input)continue;
    if(name==='school_name'&&!Array.from(input.options).some(o=>o.value===value)){input.value='__other__';const other=document.getElementById('school_other');other.value=value;input.dispatchEvent(new Event('change'));}
