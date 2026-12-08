@@ -102,7 +102,7 @@ function mwSources_(ss){var log=ss.getSheetByName(MW_LOG),out={};if(!log||log.ge
 function mwSamePendingInterest_(r,p,sources){var source=sources[mwReceipt_(r)],old=source&&source.payload;return !r[23]&&!r[18]&&r[17]==='ממתין לשיבוץ'&&old&&old.kind==='interest'&&old.school===p.school&&old.grade===p.grade&&old.level===p.level&&old.examDate===p.examDate;}
 
 function mwRequestIdentity_(p){var copy=Object.assign({},p);delete copy.checkout;return JSON.stringify(copy);}
-function mwGrowUrl_(value){var url=mwText_(value,2048);if(!/^https:\/\/(?:[a-z0-9-]+\.)*(?:grow\.link|meshulam\.co\.il|grow\.business)\/[^\s<>"\\]+$/i.test(url))throw Error('יש להזין קישור תשלום מאובטח של Grow');return url;}
+function mwGrowUrl_(value){var url=mwText_(value,2048);if(/^https:\/\/ohad-lavon\.com\/forms\/pay\/#[a-f0-9]{64}$/.test(url))return url;if(!/^https:\/\/(?:[a-z0-9-]+\.)*(?:grow\.link|meshulam\.co\.il|grow\.business)\/[^\s<>"\\]+$/i.test(url))throw Error('יש להזין קישור תשלום מאובטח של Grow');return url;}
 function mwPaymentSettings_(){var raw=PropertiesService.getScriptProperties().getProperty('MW_PAYMENT_SETTINGS_V1');return raw?JSON.parse(raw):{amount:100,url:'',revision:''};}
 function mwCheckout_(){var s=mwPaymentSettings_();if(!s.url)return null;if(typeof s.amount!=='number'||!isFinite(s.amount)||s.amount<=0)throw Error('invalid_payment_settings');return{amount:s.amount,url:mwGrowUrl_(s.url),revision:s.revision};}
 function mwIntakeResponse_(ss,log,row,p){
@@ -123,7 +123,7 @@ function mwInvitation_(token){if(typeof token!=='string'||! /^[a-f0-9]{64}$/.tes
 function mwTokenHash_(token){return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,token).map(function(b){return('0'+((b+256)%256).toString(16)).slice(-2);}).join('');}
 function mwInvitationTerms_(id){var p=JSON.parse(PropertiesService.getScriptProperties().getProperty('MW_INV_'+id)||'null');if(!p||p.revoked||Date.now()>p.expires)throw Error('invalid_invitation');return{amount:p.amount,url:p.url,method:p.method,revision:p.id};}
 
-function mwBindInvitation_(p,token){var invitation=mwInvitation_(token);if(p.version!==2||mwName_(p.first)!==mwName_(invitation.first)||mwName_(p.last)!==mwName_(invitation.last)||p.phone!==invitation.phone)throw Error("invitation_identity");
+function mwBindInvitation_(p,token){var invitation=mwInvitation_(token);if(p.version!==2||(!invitation.priceOnly&&(mwName_(p.first)!==mwName_(invitation.first)||mwName_(p.last)!==mwName_(invitation.last)||p.phone!==invitation.phone)))throw Error("invitation_identity");
  if(invitation.registrationEventId){if(p.registrationEventId&&p.registrationEventId!==invitation.registrationEventId)throw Error('invitation_identity');p.registrationEventId=invitation.registrationEventId;p.registrationEventGrantId=invitation.registrationEventGrantId||null;}
  else if(p.registrationEventId)throw Error('invalid_invitation');
  p.id=invitation.id;p.invitationId=invitation.id;return p;}

@@ -84,11 +84,12 @@ function mwSavePaymentSettings_(data){
 }
 
 function mwAdminCreateInvitation(data){mwRequireOwner_();return mwCreateInvitation_(data);}
-function mwCreateInvitation_(data){var lock=LockService.getScriptLock();lock.waitLock(20000);try{
- var id=mwCommandId_(data.commandId),first=mwText_(data.first,60),last=mwText_(data.last,60),phone=mwPhone_(data.phone,false),amount=Number(data.amount),method=data.method;
- if(!first||!last||!['grow','cash'].includes(method)||data.amount===''||!isFinite(amount)||amount<=0||amount>10000||Math.abs(amount*100-Math.round(amount*100))>0.000001)throw Error('יש למלא שם תלמיד, טלפון הורה וסכום תקינים');
+function mwCreateInvitation_(data,priceOnly){var lock=LockService.getScriptLock();lock.waitLock(20000);try{
+ var id=mwCommandId_(data.commandId),first=priceOnly?"":mwText_(data.first,60),last=priceOnly?"":mwText_(data.last,60),phone=priceOnly?"":mwPhone_(data.phone,false),amount=Number(data.amount),method=data.method;
+ if((!priceOnly&&(!first||!last))||!['grow','cash'].includes(method)||data.amount===''||!isFinite(amount)||amount<=0||amount>10000||Math.abs(amount*100-Math.round(amount*100))>0.000001)throw Error('יש למלא שם תלמיד, טלפון הורה וסכום תקינים');
  var standard=mwPaymentSettings_(),url=method==='cash'?'':(amount===100&&!data.url?standard.url:mwGrowUrl_(data.url));if(method==='grow'&&(!url||data.confirmed!==true))throw Error('יש לבדוק ולאשר שקישור Grow מתאים לסכום');
  var props=PropertiesService.getScriptProperties(),old=props.getProperty('MW_INV_'+id),terms={id:id,first:first,last:last,phone:phone,amount:amount,method:method,url:url};
+ if(priceOnly){if(data.registration_event_id||data.registration_event_grant_id)throw Error("invalid_terms");terms.priceOnly=true;}
  if(data.registration_event_id){
   terms.registrationEventId=mwCommandId_(data.registration_event_id);
   terms.registrationEventGrantId=data.registration_event_grant_id?mwCommandId_(data.registration_event_grant_id):null;
@@ -105,7 +106,7 @@ function mwCreateInvitation_(data){var lock=LockService.getScriptLock();lock.wai
 function mwAdminRevokeInvitation(data){mwRequireOwner_();return mwRevokeInvitation_(data);}
 function mwRevokeInvitation_(data){var id=mwCommandId_(data.id),lock=LockService.getScriptLock();lock.waitLock(20000);try{var props=PropertiesService.getScriptProperties(),raw=props.getProperty('MW_INV_'+id);if(!raw)throw Error('ההזמנה לא נמצאה');var p=JSON.parse(raw);p.revoked=true;props.setProperty('MW_INV_'+id,JSON.stringify(p));return{ok:true};}finally{lock.releaseLock();}}
 
-function mwAdminInvitations_(){var all=PropertiesService.getScriptProperties().getProperties();return Object.keys(all).filter(function(k){return k.indexOf('MW_INV_')===0&&k.indexOf('MW_INV_TOKEN_')!==0;}).map(function(k){var p=JSON.parse(all[k]);return{id:p.id,name:p.first+' '+p.last,amount:p.amount,method:p.method,url:p.link,revoked:!!p.revoked,expires:p.expires};}).sort(function(a,b){return b.expires-a.expires;});}
+function mwAdminInvitations_(){var all=PropertiesService.getScriptProperties().getProperties();return Object.keys(all).filter(function(k){return k.indexOf('MW_INV_')===0&&k.indexOf('MW_INV_TOKEN_')!==0;}).map(function(k){var p=JSON.parse(all[k]);return{id:p.id,name:p.priceOnly?'הרשמה למרתון':p.first+' '+p.last,amount:p.amount,method:p.method,url:p.link,revoked:!!p.revoked,expires:p.expires};}).sort(function(a,b){return b.expires-a.expires;});}
 
 // CRM cutover: immutable intake snapshots, retry queue, no operational writes back.
 function mwCrmEnabled_(){return PropertiesService.getScriptProperties().getProperty('MW_CRM_ENABLED')==='true';}
@@ -223,7 +224,7 @@ function mwCrmCheckout_(ss,p){
 // never authorizes invitation administration.
 function mwCrmPersonalLinks_(a){
  var token=String(a.access_token||''),branch=String(a.branch_id||'');
- if(!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)||token.length>6000||!/^[-0-9a-f]{36}$/.test(branch)||!['list','create','revoke'].includes(a.action))return{ok:false,code:'unauthorized'};
+ if(!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)||token.length>6000||!/^[-0-9a-f]{36}$/.test(branch)||!['list','create','create_price','revoke'].includes(a.action))return{ok:false,code:'unauthorized'};
  var props=PropertiesService.getScriptProperties(),key=props.getProperty('MW_CRM_PUBLIC_KEY');if(!mwCrmEnabled_()||!key)return{ok:false,code:'not_configured'};
  try{
   var check=UrlFetchApp.fetch('https://kstdmsfalsqpomaoddoq.supabase.co/rest/v1/rpc/billing_manager',{method:'post',contentType:'application/json',headers:{apikey:key,Authorization:'Bearer '+token},payload:JSON.stringify({b:branch}),muteHttpExceptions:true});
@@ -231,7 +232,7 @@ function mwCrmPersonalLinks_(a){
  }catch(e){return{ok:false,code:'authorization_unavailable'};}
  try{
   if(a.action==='list')return{ok:true,invitations:mwAdminInvitations_()};
-  var result=a.action==='create'?mwCreateInvitation_(a.data||{}):mwRevokeInvitation_(a.data||{});
+  var result=a.action==='create_price'?mwCreateInvitation_(a.data||{},true):a.action==='create'?mwCreateInvitation_(a.data||{}):mwRevokeInvitation_(a.data||{});
   return Object.assign({ok:true},result);
  }catch(e){return{ok:false,code:'invalid_terms',message:/^[\u0590-\u05ff]/.test(String(e.message))?String(e.message).slice(0,200):'לא ניתן להשלים את הפעולה. בדקו את הפרטים ונסו שוב.'};}
 }

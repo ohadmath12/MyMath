@@ -27,7 +27,7 @@ function showPayment(body){
  panel.hidden=false;link.hidden=true;link.removeAttribute('href');heading.textContent=body.eventTitle||'המשך ההרשמה';
  message.textContent=body.paymentStatus==='cash'?'סוכם תשלום במזומן בסך '+body.amount+' ₪. ניצור קשר לתיאום. התשלום טרם סומן כתקבול.':body.paymentStatus==='recorded'?'כבר תועד תשלום עבור הרשמה זו. לבירור יתרה או שיבוץ פנו אלינו; אין לשלם שוב.':body.paymentStatus==='review'?'הבקשה נשמרה לבדיקה, וייתכן שקיימת הרשמה קודמת. נחזור אליכם להמשך; אין צורך לשלוח שוב או לשלם שוב.':'הפרטים נשמרו. נחזור אליכם עם פרטי התשלום והתיאום; אין צורך למלא שוב את הטופס.';
  var p=body.payment;if(body.paymentStatus!=='ready'||!p||typeof p.amount!=='number'||!Number.isFinite(p.amount)||p.amount<=0||p.amount>10000)return;
- try{var u=new URL(p.url);if(u.protocol!=='https:'||u.username||u.password||u.port||!['grow.link','meshulam.co.il','grow.business'].some(function(h){return u.hostname===h||u.hostname.endsWith('.'+h);}))return;}catch(e){return;}
+ try{var u=new URL(p.url);if(u.protocol!=='https:'||u.username||u.password||u.port||!/^https:\/\/ohad-lavon\.com\/forms\/pay\/#[a-f0-9]{64}$/.test(p.url)&&!['grow.link','meshulam.co.il','grow.business'].some(function(h){return u.hostname===h||u.hostname.endsWith('.'+h);}))return;}catch(e){return;}
  heading.textContent=(body.eventTitle?body.eventTitle+' — ':'')+'תשלום חד־פעמי: '+p.amount.toLocaleString('he-IL')+' ₪';message.textContent='ההרשמה נשמרה למרתון הזה. אישור התשלום יתעדכן לאחר בדיקה. אם כבר שילמתם, אין לשלם שוב. ב־Grow מלאו את טלפון ההורה ושם התלמיד/ה.';link.href=u.href;link.hidden=false;
 }
 function phone(value,optional){var p=String(value||'').replace(/[\s().-]/g,'').replace(/^(?:\+972|00972)/,'0');return optional&&!p?'':/^05\d{8}$/.test(p)?p:null;}

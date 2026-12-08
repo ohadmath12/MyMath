@@ -3,7 +3,7 @@ const FIELDS=['returning_version','expected_revision','expected_agorot','registr
 function safePayment(value){
  if(!value||typeof value.amount!=='number'||!Number.isFinite(value.amount)||value.amount<=0||value.amount>10000||typeof value.url!=='string'||value.url.length>2048)throw Error('invalid_payment');
  const url=new URL(value.url);
- if(url.protocol!=='https:'||url.username||url.password||url.port||!['grow.link','meshulam.co.il','grow.business'].some(host=>url.hostname===host||url.hostname.endsWith('.'+host)))throw Error('invalid_payment');
+ if(url.protocol!=='https:'||url.username||url.password||url.port||!/^https:\/\/ohad-lavon\.com\/forms\/pay\/#[a-f0-9]{64}$/.test(value.url)&&!['grow.link','meshulam.co.il','grow.business'].some(host=>url.hostname===host||url.hostname.endsWith('.'+host)))throw Error('invalid_payment');
  return{amount:value.amount,url:value.url};
 }
 export async function marathonRequest(request,env,fetchImpl,{json,validateTurnstile,publicError}){
