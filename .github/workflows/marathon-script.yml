@@ -45,6 +45,18 @@ jobs:
           printf '%s\n' '{"scriptId":"10yjfPOG85mOasZ9Yoma3qXio6PQq_IsKNWnASjo44haCgH0VFdmkniBe","rootDir":"."}' > "$RUNNER_TEMP/marathon-native/.clasp.json"
           cd "$RUNNER_TEMP/marathon-native"
           clasp pull
+      - name: Identify previous native version (read only)
+        run: |
+          node - "$RUNNER_TEMP/marathon-native" <<'NODE'
+          const fs=require('node:fs'), cp=require('node:child_process'), path=require('node:path');
+          const dir=process.argv[2], native=fs.readdirSync(dir).find(n=>/^MarathonForm\.(gs|js)$/.test(n));
+          const clean=s=>s.replace(/\r\n/g,'\n').trim();
+          const live=clean(fs.readFileSync(path.join(dir,native),'utf8'));
+          const files=['marathon-script/Intake.gs','marathon-script/Admin.gs'];
+          const previous=files.map(f=>cp.execFileSync('git',['show','78dc991:'+f],{encoding:'utf8'}));
+          const matches=['\n','\n\n',''].some(sep=>live===clean(previous.join(sep)));
+          console.log('::notice title=Marathon source comparison::Previous release source matches current Apps Script: '+matches);
+          NODE
       - name: Compare native sources before any write
         run: node scripts/check-marathon-native.cjs "$RUNNER_TEMP/marathon-native"
       - name: Test marathon changes
