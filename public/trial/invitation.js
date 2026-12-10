@@ -40,7 +40,7 @@ if(window.trialInviteToken){
  const price=new Intl.NumberFormat('he-IL',{style:'currency',currency:'ILS'}).format(data.amount_agorot/100);
   priceNote.textContent=`${trialInvitationLabel(data)} · ${price}, בתשלום חד־פעמי. לאחר אישור הפרטים תעברו לשלב התשלום המאובטח. מילוי הטופס אינו אישור שיבוץ או תשלום.`;
   if(cash)priceNote.textContent=`${trialInvitationLabel(data)} · ${price}, לתשלום במזומן. אין צורך באשראי. אישור הפרטים אינו אישור שהתקבל תשלום או שיבוץ.`;
-  const badge=document.createElement('p');badge.className='note';badge.textContent=`${trialInvitationLabel(data)} · ${price}`;f.before(badge);
+  const badge=document.createElement('p');badge.className='note';badge.textContent=`${trialInvitationLabel(data)} · ${price} · ${cash?'מזומן':'אשראי'} · תשלום חד־פעמי`;f.before(badge);
   if(data.submitted){msg.textContent='הפרטים כבר נקלטו. אין צורך לשלוח טופס נוסף.';window.showPersonalTrialPayment(data);return;}
   if(data.prefill){for(const [name,value] of Object.entries(data.prefill)){if(!value)continue;const input=f.elements.namedItem(name);if(!input)continue;
    if(name==='school_name'&&!Array.from(input.options).some(o=>o.value===value)){input.value='__other__';const other=document.getElementById('school_other');other.value=value;input.dispatchEvent(new Event('change'));}

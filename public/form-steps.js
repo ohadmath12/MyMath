@@ -56,7 +56,8 @@
   document.addEventListener('trial-invitation-prefilled',reviewPersonalDetails);
   function show(index,focus=true){
     if(personalReview)return;
-    next.textContent = !trial && index === 0 ? 'ממשיכים להרשמה' : 'המשך לשלב הבא';
+    if(trial&&index===0)next.textContent='המשך לפרטי התלמיד';
+    else next.textContent = !trial && index === 0 ? 'ממשיכים להרשמה' : 'המשך לשלב הבא';
     current=index; pages.forEach((page,i)=>page.hidden=i!==index);
     [...progress.children].forEach((li,i)=>{li.classList.toggle('complete',i<index);if(i===index)li.setAttribute('aria-current','step');else li.removeAttribute('aria-current');});
     back.hidden=index===0;next.hidden=index===pages.length-1;
