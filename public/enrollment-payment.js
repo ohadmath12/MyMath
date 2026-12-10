@@ -7,6 +7,9 @@
   function safeLink(value) {
     try { var u = new URL(value); return u.protocol === 'https:' && !u.username && !u.password && /(^|\.)(grow\.link|meshulam\.co\.il|grow\.business)$/.test(u.hostname); } catch (e) { return false; }
   }
+  function cashFirst(terms) {
+    return terms.initial_method == null ? terms.monthly_method === 'cash' : terms.initial_method === 'cash';
+  }
   function render(target, paymentButton) {
     target.textContent = '';
     if (paymentButton && verified) { var confirmation=document.createElement('p'); confirmation.textContent='קבלת התשלום אושרה על ידי המרכז. אין צורך לשלם שוב.'; target.appendChild(confirmation); return; }
@@ -23,7 +26,8 @@
       balance.textContent=(terms.initial_agorot===100 && recurringInitial ? 'חיוב ראשון — ' : 'יתרת חודש — ')+(terms.initial_agorot/100).toLocaleString('he-IL')+' ₪'; target.appendChild(balance);
       if (terms.initial_lesson_agorot != null && !(terms.initial_agorot===100 && recurringInitial)) { var calculation=document.createElement('p'); calculation.textContent='מחושב בהתאם למספר השיעורים שנותרו בחודש.'; target.appendChild(calculation); }
       if (terms.monthly_agorot) { var continuation=document.createElement('p'); continuation.textContent='מהחודש הבא — '+(terms.monthly_agorot/100).toLocaleString('he-IL')+' ₪ בחודש'+(terms.monthly_method==='cash'?' במזומן':' בהוראת קבע')+(terms.recurring_starts_on?', החל מ־'+terms.recurring_starts_on.split('-').reverse().join('/'):'')+'.'; target.appendChild(continuation); }
-      if (terms.monthly_method==='cash') { var cashNote=document.createElement('p');cashNote.textContent='תשלום במזומן.';target.appendChild(cashNote);if(terms.unpaid_trial_agorot>0){var trialNote=document.createElement('p');trialNote.textContent='ניסיון שטרם שולם — '+(terms.unpaid_trial_agorot/100).toLocaleString('he-IL')+' ₪. סה״כ לתשלום — '+((terms.initial_agorot+terms.unpaid_trial_agorot)/100).toLocaleString('he-IL')+' ₪.';target.appendChild(trialNote);}}
+      if (cashFirst(terms)) { var cashNote=document.createElement('p');cashNote.textContent='יתרת חודש ההצטרפות תשולם במזומן.';target.appendChild(cashNote);if(terms.unpaid_trial_agorot>0){var trialNote=document.createElement('p');trialNote.textContent='ניסיון שטרם שולם — '+(terms.unpaid_trial_agorot/100).toLocaleString('he-IL')+' ₪. סה״כ לתשלום — '+((terms.initial_agorot+terms.unpaid_trial_agorot)/100).toLocaleString('he-IL')+' ₪.';target.appendChild(trialNote);}}
+      if (terms.initial_method==='card') { var cardNote=document.createElement('p');cardNote.textContent='יתרת חודש ההצטרפות תשולם באשראי בתשלום חד־פעמי.';target.appendChild(cardNote); }
       return;
     }
 
@@ -35,7 +39,7 @@
     var amount = (terms.initial_agorot / 100).toLocaleString('he-IL', {style:'currency',currency:'ILS'});
     line.textContent = (family ? 'תשלום חד־פעמי לילד המצטרף — יתרת חודש ' : 'תשלום עבור חודש ') + terms.service_month.slice(0,7).split('-').reverse().join('/') + ': ' + amount + '. הסכום לפי תנאי ההרשמה שסוכמו.';
     target.appendChild(line);
-    if (terms.monthly_method === 'cash') {
+    if (cashFirst(terms)) {
       var trial = terms.unpaid_trial_agorot || 0;
       if (trial > 0) {
         var trialLine = document.createElement('p'); trialLine.textContent = 'שיעור ניסיון שטרם שולם: ' + (trial / 100).toLocaleString('he-IL', {style:'currency',currency:'ILS'}) + '.'; target.appendChild(trialLine);
@@ -64,12 +68,12 @@
       }
     }
     var method = document.createElement('p');
-    method.textContent = terms.monthly_method === 'cash' ? 'סוכם על תשלום הסכומים המפורטים לעיל והתשלום החודשי במזומן. אין צורך להזין אשראי או להקים הוראת קבע. השלמת הטופס אינה אישור קבלת תשלום.' : recurringInitial ? 'עברו ל־Grow להזנת אשראי ולהקמת הוראת קבע. החיוב הראשון יבוצע מיד בסכום התשלום המוצג כאן. לאחריו המרכז יעדכן את הסכום והתאריך לחיובים הבאים כפי שסוכם לעיל.' : 'הוראת הקבע לחודשים הבאים תוסדר בנפרד. הקישור כאן מיועד לתשלום חד־פעמי ליתרת החודש בלבד.';
+    method.textContent = terms.initial_method === 'cash' ? 'יתרת חודש ההצטרפות תשולם במזומן. הוראת הקבע לחודשים הבאים תוסדר בנפרד.' : terms.initial_method === 'card' ? 'יתרת חודש ההצטרפות תשולם באשראי בקישור חד־פעמי. מהחודש הבא התשלום במזומן.' : terms.monthly_method === 'cash' ? 'סוכם על תשלום הסכומים המפורטים לעיל והתשלום החודשי במזומן. אין צורך להזין אשראי או להקים הוראת קבע. השלמת הטופס אינה אישור קבלת תשלום.' : recurringInitial ? 'עברו ל־Grow להזנת אשראי ולהקמת הוראת קבע. החיוב הראשון יבוצע מיד בסכום התשלום המוצג כאן. לאחריו המרכז יעדכן את הסכום והתאריך לחיובים הבאים כפי שסוכם לעיל.' : 'הוראת הקבע לחודשים הבאים תוסדר בנפרד. הקישור כאן מיועד לתשלום חד־פעמי ליתרת החודש בלבד.';
     target.appendChild(method);
     if (paymentButton && terms.new_siblings) {
       var familyLink=document.createElement('a');familyLink.href=terms.family_url;familyLink.target='_top';familyLink.className='btn btn-primary';familyLink.textContent='להמשך ההרשמה המשפחתית והתשלום המשותף';target.appendChild(familyLink);return;
     }
-    if (paymentButton && terms.initial_agorot > 0 && terms.monthly_method !== 'cash' && safeLink(terms.payment_url)) {
+    if (paymentButton && terms.initial_agorot > 0 && !cashFirst(terms) && safeLink(terms.payment_url)) {
       var a = document.createElement('a'); a.href = terms.payment_url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.className = 'btn btn-primary'; a.textContent = (recurringInitial ? 'לתשלום הראשון ולהקמת הוראת קבע · ' : 'לתשלום מאובטח ב־Grow · ') + amount; target.appendChild(a);
       var note = document.createElement('p'); note.textContent = 'אם כבר שילמתם, אין לשלם שוב. פתיחת הקישור או השלמת ההרשמה אינן אישור שהתקבל תשלום.'; target.appendChild(note);
     }
@@ -122,7 +126,8 @@
         .then(function (r) {
           if (!r.ok) throw Error('invalid_link');
           terms = r.terms; verified = r.payment_verified === true;
-          if (terms && (!Number.isInteger(terms.initial_agorot) || terms.initial_agorot<0 || !/^\d{4}-\d{2}-01$/.test(terms.service_month) || ['cash','recurring'].indexOf(terms.monthly_method)<0 || (terms.monthly_method==='recurring'&&terms.initial_agorot>0&&!safeLink(terms.payment_url)))) throw Error('invalid_terms');
+          if (terms && (!Number.isInteger(terms.initial_agorot) || terms.initial_agorot<0 || !/^\d{4}-\d{2}-01$/.test(terms.service_month) || ['cash','recurring'].indexOf(terms.monthly_method)<0 || (!cashFirst(terms)&&terms.initial_agorot>0&&!safeLink(terms.payment_url)))) throw Error('invalid_terms');
+          if (terms && terms.initial_method != null && (['cash','card'].indexOf(terms.initial_method)<0 || terms.payment_flow!=='separate' || terms.initial_agorot<=0 || (cashFirst(terms) && terms.payment_url))) throw Error('invalid_initial_method');
           if(terms&&terms.deferred_recurring_start!==undefined&&(terms.deferred_recurring_start!==true||terms.initial_agorot!==0||terms.monthly_method!=='recurring'||terms.payment_flow!=='separate'||!Number.isInteger(terms.monthly_agorot)||terms.monthly_agorot<=0||!/^\d{4}-\d{2}-10$/.test(terms.recurring_starts_on||'')||terms.payment_url||terms.family_enrollment||terms.new_siblings))throw Error('invalid_deferred_terms');
           if (kind === 'trial' && r.prefill) {
             ['parent_name','parent_phone','student_first_name','student_last_name','class_name','school_name'].forEach(function(key){
@@ -142,7 +147,7 @@
             if (price) price.textContent = terms.family_enrollment ? '1,200 ₪ / לחודש לשני הילדים — מהחודש הבא' : (terms.monthly_agorot/100).toLocaleString('he-IL') + ' ₪ / לחודש — המחיר שסוכם עבורכם';
           }
           if (terms && terms.initial_lesson_agorot != null && (!Number.isInteger(terms.initial_lesson_agorot) || terms.initial_lesson_agorot<=0 || !Number.isInteger(terms.initial_lesson_count) || terms.initial_lesson_count<(terms.deferred_recurring_start===true?0:1) || terms.initial_lesson_agorot*terms.initial_lesson_count!==terms.initial_agorot)) throw Error('invalid_breakdown');
-          if (terms && terms.unpaid_trial_agorot != null && (!Number.isInteger(terms.unpaid_trial_agorot) || terms.unpaid_trial_agorot < 0 || terms.unpaid_trial_agorot > 10000000 || (terms.unpaid_trial_agorot > 0 && terms.monthly_method !== 'cash' && terms.deferred_recurring_start!==true))) throw Error('invalid_unpaid_trial');
+          if (terms && terms.unpaid_trial_agorot != null && (!Number.isInteger(terms.unpaid_trial_agorot) || terms.unpaid_trial_agorot < 0 || terms.unpaid_trial_agorot > 10000000 || (terms.unpaid_trial_agorot > 0 && !cashFirst(terms) && terms.deferred_recurring_start!==true))) throw Error('invalid_unpaid_trial');
           if (terms && terms.new_siblings && (terms.new_siblings !== true || terms.monthly_agorot !== 120000 || terms.payment_flow !== 'recurring_initial' || !/^https:\/\/ohadmath12\.github\.io\/MyMath\/family\.html#family=[a-f0-9]{64}$/.test(terms.family_url || ''))) throw Error('invalid_family_terms');
           var programPayment=document.getElementById('payment');if(programPayment)programPayment.hidden=true;
           ready = true;
@@ -157,7 +162,7 @@
           }
           if(!resuming&&!embedded){box.querySelectorAll('p').forEach(function(p){p.textContent=p.textContent.replace(/לאחר התשלום הראשון המרכז יעדכן את הוראת הקבע למועד זה ולמחיר החודשי שסוכם\./,'').replace(/לאחריו המרכז יעדכן את הסכום והתאריך לחיובים הבאים כפי שסוכם לעיל\./,'');});}
           if (!embedded) {
-            var submitButton=document.getElementById('submit-btn');if(submitButton)submitButton.disabled=false;var label=document.getElementById('submit-btn-label');if(label&&(terms.monthly_method==='cash'||terms.deferred_recurring_start===true))label.textContent='אישור והשלמת ההרשמה';
+            var submitButton=document.getElementById('submit-btn');if(submitButton)submitButton.disabled=false;var label=document.getElementById('submit-btn-label');if(label&&(cashFirst(terms)||terms.deferred_recurring_start===true))label.textContent='אישור והשלמת ההרשמה';
           }
           if (!resuming) { form.hidden=false;form.inert=false; }
           if(!embedded&&!resuming&&window.CheckoutFlow)window.CheckoutFlow.resume(kind,token);

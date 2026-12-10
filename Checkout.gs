@@ -12,7 +12,7 @@ function checkoutDeferred_(terms){
  if(terms.deferred_recurring_start!==true||terms.initial_agorot!==0||terms.monthly_method!=='recurring'||terms.payment_flow!=='separate'||!Number.isInteger(terms.monthly_agorot)||terms.monthly_agorot<=0||!/^\d{4}-\d{2}-10$/.test(terms.recurring_starts_on||'')||terms.payment_url||terms.new_siblings||terms.family_enrollment)throw Error('invalid_deferred_terms');
  return true;
 }
-function checkoutTerms_(terms){var out={};['initial_agorot','monthly_agorot','monthly_method','service_month','payment_flow','payment_url','recurring_starts_on','family_enrollment','new_siblings','family_url'].forEach(function(k){out[k]=terms[k]===undefined?null:terms[k];});out.unpaid_trial_agorot=terms.unpaid_trial_agorot==null?0:terms.unpaid_trial_agorot;if(checkoutDeferred_(terms))out.deferred_recurring_start=true;return JSON.stringify(out);}
+function checkoutTerms_(terms){var out={};['initial_agorot','monthly_agorot','monthly_method','service_month','payment_flow','payment_url','recurring_starts_on','family_enrollment','new_siblings','family_url'].forEach(function(k){out[k]=terms[k]===undefined?null:terms[k];});out.unpaid_trial_agorot=terms.unpaid_trial_agorot==null?0:terms.unpaid_trial_agorot;if(terms.initial_method!=null)out.initial_method=terms.initial_method;if(checkoutDeferred_(terms))out.deferred_recurring_start=true;return JSON.stringify(out);}
 function enableUnifiedCheckout(){
  var triggers=ScriptApp.getProjectTriggers();if(!triggers.some(function(t){return t.getHandlerFunction()==='processPendingCheckouts';}))ScriptApp.newTrigger('processPendingCheckouts').timeBased().everyMinutes(1).create();
  checkoutSheet_();PropertiesService.getScriptProperties().setProperty('UNIFIED_CHECKOUT_ENABLED','true');return {ok:true};

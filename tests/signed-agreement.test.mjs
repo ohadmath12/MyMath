@@ -63,3 +63,12 @@ assert.throws(()=>ctx.persistRegistration_(input,snapshot,true));assert.equal(fi
 console.log('PASS signed agreement: exact clauses/privacy; payment methods, identity/quote changes, signature placed last, PDF index and legacy fallback, retry after failed export or ambiguous append. Google services simulated.');
 
 missingImage=true;assert.throws(()=>ctx.renderSignedAgreementPdf_(snapshot,blob),/signature_missing/);
+
+for (const first of ['cash','card']) {
+ const mixed={...terms,payment_flow:'separate',initial_method:first,monthly_method:first==='cash'?'recurring':'cash'};
+ const shown=view(mixed);
+ assert.match(shown.sections[1][1][0],first==='cash'?/תשולם במזומן/:/חד־פעמי באשראי/);
+ assert.match(shown.sections[1][1][1],first==='cash'?/בהוראת קבע/:/במזומן/);
+ assert.deepEqual(ctx.signedAgreementAtSubmission_(shown,input,mixed).view,shown);
+ assert.throws(()=>ctx.signedAgreementAtSubmission_(expected,input,mixed),/changed/);
+}

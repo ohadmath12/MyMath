@@ -63,6 +63,10 @@ var EnrollmentAgreement = (function () {
     if (terms.initial_agorot === 100 && terms.payment_flow === 'recurring_initial')
       lines[0] = 'החיוב הראשון לחודש ' + month + ' הוא ' + money(terms.initial_agorot) + '.';
     var recurring = terms.monthly_method === 'recurring';
+    if (terms.initial_method != null) {
+      if (terms.payment_flow !== 'separate' || ['cash','card'].indexOf(terms.initial_method) < 0) throw Error('invalid_initial_method');
+      lines[0] += terms.initial_method === 'cash' ? ' יתרה זו תשולם במזומן.' : ' יתרה זו תשולם בתשלום חד־פעמי באשראי.';
+    }
     if (terms.monthly_agorot > 0) {
       var family = terms.new_siblings || terms.family_enrollment;
       var monthlyLine = (family ? 'דמי הלימוד החודשיים לשני הילדים יחד הם ' : 'דמי הלימוד החודשיים להמשך התוכנית הם ') +
@@ -77,7 +81,7 @@ var EnrollmentAgreement = (function () {
     if (terms.deferred_recurring_start) lines.push('אין תשלום במעמד ההרשמה. קישור אישי יישלח במועד החיוב.');
     if (terms.unpaid_trial_agorot > 0) {
       lines.push('הסכום עבור שיעור ניסיון שטרם שולם הוא ' + money(terms.unpaid_trial_agorot) + '.');
-      if (!recurring) lines.push('סך התשלום במזומן הוא ' + money(terms.initial_agorot + terms.unpaid_trial_agorot) + '.');
+      if (terms.initial_method === 'cash' || (!terms.initial_method && !recurring)) lines.push('סך התשלום במזומן הוא ' + money(terms.initial_agorot + terms.unpaid_trial_agorot) + '.');
     }
     lines.push(clauses[1][1][2]);
     var party = clauses[0][1][0].replace(/\{parent\}|\{student\}/g,function(placeholder){return placeholder === '{parent}' ? identity(parent) || 'ההורה' : identity(student) || 'התלמיד/ה';});

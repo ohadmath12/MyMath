@@ -75,3 +75,16 @@ a=await scenario({ok:true,registration_saved:false,terms,registration_saved:true
 a=await scenario({ok:true,registration_saved:false,terms,payment_verified:true});assert.equal(a.form.hidden,false);assert.equal(a.parent.children[0].children.filter(x=>x.tag==='a').length,0);
 a=await scenario({ok:true,registration_saved:false,terms:{...terms,initial_agorot:65000,service_month:'2026-12-01',monthly_agorot:65000,recurring_starts_on:'2027-01-10',payment_flow:'recurring_initial'}});const copy=a.parent.children[0].children.map(x=>x.textContent||'').join(' ');assert.match(copy,/650/);assert.match(copy,/10\/01\/2027/);
 console.log('PASS final checkout: form opens without receipt approval, checkout container and Grow link, submission confirmation does not imply payment, cash, invalid terms, existing saved and verified registrations, prepaid dates');
+
+for (const first of ['cash','card']) {
+  const cash=first==='cash';
+  const t={...terms,service_month:'2026-12-01',initial_agorot:65000,monthly_agorot:65000,
+    initial_method:first,monthly_method:cash?'recurring':'cash',payment_flow:'separate',
+    recurring_starts_on:cash?'2027-01-10':null,payment_url:cash?null:terms.payment_url};
+  const page=await scenario({ok:true,terms:t});
+  const copy=page.parent.children[0].children.map(el=>el.textContent).join(' ');
+  assert.match(copy,cash?/יתרת חודש ההצטרפות תשולם במזומן/:/באשראי בקישור חד־פעמי/);
+  assert.match(copy,cash?/הוראת הקבע לחודשים הבאים/:/מהחודש הבא התשלום במזומן/);
+  page.window.EnrollmentPayment.completed();
+  assert.equal(page.success.children[0].children.filter(el=>el.tag==='a').length,cash?0:1);
+}
