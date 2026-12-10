@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'public/**'
+      - 'scripts/form-review/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -32,7 +33,12 @@ jobs:
 
       - uses: actions/configure-pages@v5
 
-      # public/ is served verbatim — there is no build step, by design.
+      - name: Generate isolated previews from this release
+        run: |
+          npm install --prefix "$RUNNER_TEMP/form-review" --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          export NODE_PATH="$RUNNER_TEMP/form-review/node_modules"
+          node scripts/form-review/render.cjs
+          node scripts/form-review/check.cjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: ./public

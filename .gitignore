@@ -8,3 +8,5 @@ node_modules/
 .wrangler/
 .wrangler/
 .dev.vars
+
+/public/review/rendered/
