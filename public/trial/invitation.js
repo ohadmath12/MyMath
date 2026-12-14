@@ -22,8 +22,14 @@ window.showPersonalTrialPayment=function(data){
  if(cash&&!data.paid&&!data.needs_review)note.textContent=`הפרטים נקלטו. ${trialInvitationLabel(data)} · ${price}, לתשלום במזומן מול המרכז. אין צורך להזין אשראי. מילוי הטופס אינו אישור שהתקבל תשלום או שיבוץ קבוע.`;
  container.append(note);
  if(!cash&&data.payment_url&&!data.paid&&!data.needs_review){
-  const u=new URL(data.payment_url);
-  if(u.protocol!=='https:'||!['grow.link','meshulam.co.il','grow.business'].some(h=>u.hostname===h||u.hostname.endsWith('.'+h)))return;
+  let u;
+  try { u=new URL(data.payment_url); } catch { /* Show the same recovery text as an unavailable link. */ }
+  const provider=u&&['grow.link','meshulam.co.il','grow.business'].some(h=>u.hostname===h||u.hostname.endsWith('.'+h));
+  const personalCheckout=/^https:\/\/ohad-lavon\.com\/forms\/pay\/#[a-f0-9]{64}$/.test(data.payment_url);
+  if(!u||u.protocol!=='https:'||u.username||u.password||(!provider&&!personalCheckout)){
+    note.textContent+=' הקישור לתשלום אינו זמין כרגע. פנו אלינו להשלמת הטיפול.';
+    return;
+  }
   const link=document.createElement('a');link.href=u.href;link.target='_blank';link.rel='noopener noreferrer';link.textContent=`לתשלום מאובטח ב־Grow · ${price}`;container.append(link);
   if(window.FormPaymentStep){window.FormPaymentStep.configure(true);window.FormPaymentStep.show(container);}
  }else if(!cash&&!data.paid&&!data.needs_review){note.textContent+=' הקישור לתשלום אינו זמין כרגע. פנו אלינו להשלמת הטיפול.';}
@@ -32,7 +38,7 @@ if(window.trialInviteToken){
  const releaseLoading=window.FormLoading?window.FormLoading.hold():()=>{};
  const f=document.getElementById('trial-form'),msg=document.getElementById('message');
  f.hidden=true;msg.textContent='טוענים את תנאי הניסיון האישיים…';
- const priceNote=f.querySelector('.note');priceNote.textContent='טוענים את המחיר שסוכם…';
+ const priceNote=document.getElementById('trial-price') || f.querySelector('.submit-price, .note:not([hidden])');priceNote.textContent='טוענים את המחיר שסוכם…';
  window.trialInviteRpc('read_trial_invitation',{token:window.trialInviteToken}).then(data=>{
   window.trialInviteTerms=data;window.trialInviteReady=true;
   if(window.FormPaymentStep)window.FormPaymentStep.configure(data.payment_method!=='cash'&&!data.paid&&!data.needs_review);

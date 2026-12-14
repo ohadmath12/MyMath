@@ -18,3 +18,19 @@ for (const amount of [16000,15000,12000]) {
 }
 assert.equal(requests,0);
 console.log('PASS: existing personal invitations preserve 160/150/custom amount and saved URL without issuing a link');
+
+const personalCheckout='https://ohad-lavon.com/forms/pay/#'+'1'.repeat(64);
+for(const amount of [10000,15000]){
+ for(const method of ['grow','cash']){
+  const url=amount===10000?personalCheckout:'https://pay.grow.link/regular';
+  window.showPersonalTrialPayment({amount_agorot:amount,duration_minutes:60,payment_method:method,payment_url:url});
+  assert.match(container.children[0].textContent,new RegExp(String(amount/100)));
+  if(method==='cash')assert.equal(container.children.length,1);
+  else assert.equal(container.children[1].href,url);
+ }
+}
+for(const url of [personalCheckout.replace('ohad-lavon.com','example.invalid'), personalCheckout.replace('pay/','pay/next'), personalCheckout+'0']){
+ window.showPersonalTrialPayment({amount_agorot:10000,payment_method:'grow',payment_url:url});
+ assert.equal(container.children.length,1);
+}
+assert.equal(requests,0);
