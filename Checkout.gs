@@ -37,6 +37,12 @@ function stageCheckoutDraft_(payload){
   if (payload.agreement_view != null) {
     data.agreement = signedAgreementAtSubmission_(payload.agreement_view, n, t.terms);
   }
+  if (t.direct_registration === true) {
+    if (!data.agreement) throw Error('signed_agreement_required');
+    forwardLeadRequest_({operation:'lead_registration_prefill',lead_token:token,direct_child:{
+      student_first_name:n.student_first_name,student_last_name:n.student_last_name,parent_phone:n.parent_phone
+    }});
+  }
   var folder=DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty('SIGNATURE_FOLDER_ID'));
   var file=folder.createFile(Utilities.newBlob(JSON.stringify(data),'application/json','pending-checkout-'+key+'.json'));
   s.appendRow([key,checkoutHash_(receipt),new Date(),file.getId(),'pending','',new Date(0),!family,'',checkoutHash_(kind+':'+token),false]);

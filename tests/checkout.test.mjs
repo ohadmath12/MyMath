@@ -54,3 +54,28 @@ assert.equal(ctx.stageCheckoutDraft_(signedInput).checkout_token,signed.checkout
 assert.throws(()=>ctx.stageCheckoutDraft_({...signedInput,agreement_view:{...view,sections:[]}}),/draft_changed/);
 paid=true;ctx.checkoutProcessRow_(f.row);assert.deepEqual(JSON.parse(JSON.stringify(savedAgreement)),frozen);
 console.log('PASS signed draft survives provider wait and retry, immutable consent and snapshot passed to finalized registration');
+
+// A direct lead can submit the missing child details, but a conflicting
+// identity or missing signed terms must not open a payment link.
+const standardRpc=ctx.checkoutRpc_;
+ctx.checkoutRpc_=(name,body)=>({
+ ...standardRpc(name,body),...(name==='registration_payment_terms'?{direct_registration:true}:{})
+});
+const direct={...signedInput,lead_token:'7'.repeat(64),client_submission_id:randomUUID()};
+const beforeDirect=rows.length;
+assert.throws(()=>ctx.stageCheckoutDraft_({...direct,agreement_view:null}),/signed_agreement_required/);
+ctx.forwardLeadRequest_=()=>{throw Error('identity_review_required')};
+assert.throws(()=>ctx.stageCheckoutDraft_(direct),/identity_review_required/);
+assert.equal(rows.length,beforeDirect);
+let checked=0;
+ctx.forwardLeadRequest_=p=>{
+ assert.equal(p.operation,'lead_registration_prefill');
+ assert.equal(p.lead_token,direct.lead_token);
+ assert.equal(p.direct_child.student_last_name,'מקומית');
+ checked++;return {ok:true};
+};
+const directDraft=ctx.stageCheckoutDraft_(direct);
+assert.ok(directDraft.checkout_token);
+assert.equal(ctx.stageCheckoutDraft_(direct).checkout_token,directDraft.checkout_token);
+assert.equal(checked,1);
+console.log('PASS direct registration: signed quote and submitted child validated before payment; retry reuses draft');

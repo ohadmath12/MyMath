@@ -803,7 +803,7 @@ function forwardLeadRequest_(payload) {
 }
 function reserveLeadRegistration_(payload, normalized) {
   if (!/^[a-f0-9]{64}$/.test(String(payload.lead_token))) throw new Error('Invalid lead token');
-  var result = forwardLeadRequest_({operation:'reserve_lead_registration',lead_token:payload.lead_token,client_submission_id:normalized.client_submission_id,student_first_name:normalized.student_first_name,student_last_name:normalized.student_last_name,parent_phone:normalized.parent_phone});
+  var result = forwardLeadRequest_({operation:'reserve_lead_registration',lead_token:payload.lead_token,client_submission_id:normalized.client_submission_id,student_first_name:normalized.student_first_name,student_last_name:normalized.student_last_name,parent_phone:normalized.parent_phone,class_name:normalized.class_name,school_name:normalized.school_name,parent_email:normalized.parent_email});
   if (!/^[0-9a-f-]{36}$/.test(result.receipt)) throw new Error('Invalid lead receipt');
   return result.receipt;
 }
