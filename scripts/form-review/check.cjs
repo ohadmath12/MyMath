@@ -44,6 +44,16 @@ const base=process.env.REVIEW_LIVE_URL||'https://gallery.invalid/review/';
     }
    }
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   await page.goto(new URL('../registration-demo/',base).href);
+   for(let step=1;step<=5;step++){
+    await page.locator('body[data-demo-step="'+step+'"]').waitFor();
+    assert.equal(await page.locator('.wizard-page:visible').count(),1);
+    assert.equal(await page.locator('[required]').count(),0);
+    assert(!(await page.locator('body').innerText()).includes('*'));
+    if(step<5)await page.locator('.step-next').click();
+   }
+   await page.locator('#submit-btn').click();await page.locator('#demo-end').waitFor();
+   await page.locator('.step-back').click();await page.locator('body[data-demo-step="4"]').waitFor();
    assert.deepEqual(issues,[]);console.log('PASS gallery',w,manifest.forms.length,'forms');await ctx.close();
   }
  }finally{await browser.close();}

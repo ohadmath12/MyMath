@@ -4,6 +4,7 @@ const {chromium}=require('playwright-core');
 const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict');
 const {forms,fixtures,token,examplePay}=require('./scenarios.cjs');
 const root=path.resolve(__dirname,'../../public'),output=path.join(root,'review/rendered');
+const saveParentStep=require('./parent-demo.cjs');
 const origin='https://forms.invalid',snapshotFiles=new Set();
 const widget="window.turnstile={render:(el,o)=>{window.reviewWidget=o;setTimeout(()=>o.callback('example'),0);return 1},reset:()=>setTimeout(()=>window.reviewWidget?.callback('example'),0)};";
 function fragment(kind,route){
@@ -80,7 +81,9 @@ async function scenario(browser,kind,route,entry){
   for(let i=0;i<await pages.count();i++){
    const section=pages.nth(i);
    await section.evaluate(el=>document.dispatchEvent(new CustomEvent('reveal-form-field',{detail:el})));
-   await section.waitFor({state:'visible'});await capture(prefix+await section.getAttribute('aria-label'),frame,outer);
+   await section.waitFor({state:'visible'});
+   if(kind==='individual' && route==='recurring') await saveParentStep(frame,i+1,path.join(root,'registration-demo'));
+   await capture(prefix+await section.getAttribute('aria-label'),frame,outer);
   }
  };
  try{
@@ -145,7 +148,7 @@ async function scenario(browser,kind,route,entry){
 async function verifyCoverage(dir=root){
   const entries=[];
   for(const file of await fs.readdir(dir,{withFileTypes:true})){
-    if(file.name==='review')continue;
+    if(file.name==='review'||(dir===root&&file.name==='registration-demo'))continue;
     const full=path.join(dir,file.name);
     if(file.isDirectory())entries.push(...await verifyCoverage(full));
     else if(file.name.endsWith('.html')&&/<form\b|id="child-form"/i.test(await fs.readFile(full,'utf8')))entries.push(path.relative(root,full));

@@ -10,3 +10,6 @@ node_modules/
 .dev.vars
 
 /public/review/rendered/
+
+# Public monthly demo snapshots are rendered from the source form during Pages builds.
+/public/registration-demo/*.html
