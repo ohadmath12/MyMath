@@ -1,3 +1,4 @@
+import { normalizeInquiryMobile } from '../public/inquiry/mobile.mjs';
 import { marathonRequest } from './marathon.mjs';
 const MAX_REQUEST_CHARS = 2100000;
 const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
@@ -165,8 +166,15 @@ export async function handleRequest(request, env, fetchImpl) {
   delete payload.trial_conversion_receipt;
   delete payload.lead_conversion_receipt;
   if (isLead) {
-    if (payload.honeypot) return json({ok:true},200,request);
+    if (payload.honeypot) {
+      if (isPublicLead) return json({ok:false,error:PUBLIC_ERROR},502,request);
+      return json({ok:true},200,request);
+    }
     const details = Object.fromEntries(['parent_name','parent_phone','lead_token','client_submission_id','student_first_name','student_last_name','class_name','school_name','main_need','availability','referral_source','parent_email'].map(key => [key,payload[key]]));
+    if (isPublicLead) {
+      details.parent_phone = normalizeInquiryMobile(details.parent_phone);
+      if (!details.parent_phone) return json({ok:false,error:'invalid_phone'},422,request);
+    }
     if(isNetworkLead) {
       if(!['גני תקווה','פתח תקווה — רונן רחמאני','פתח תקווה — בן יחזקאל'].includes(payload.branch))return json({ok:false,error:PUBLIC_ERROR},400,request);
       details.branch=payload.branch;
@@ -174,7 +182,9 @@ export async function handleRequest(request, env, fetchImpl) {
     try {
       const response = await fetchImpl(env.APPS_SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({gateway_secret:env.APPS_SCRIPT_SHARED_SECRET,payload:{...details,operation:isNetworkLead?'network_lead_intake':isPublicLead?'public_lead_intake':'lead_details'}}),redirect:'follow'});
       const result = await response.json();
-      if(!response.ok || !result.ok) throw new Error('intake_failed');
+      if(!response.ok || result.ok !== true) throw new Error('intake_failed');
+      // Public intake acknowledges only a committed submission or an identical replay.
+      if (isPublicLead) return json({ok:true,saved_submission_id:details.client_submission_id},200,request);
       return json({ok:true},200,request);
     } catch { return json({ok:false,error:PUBLIC_ERROR},502,request); }
   }

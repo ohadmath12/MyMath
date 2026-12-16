@@ -18,8 +18,18 @@ test('stalled JSON body also times out; late server success does not show false 
  let resolveBody;const f=fixture(async()=>({ok:true,json:()=>new Promise(r=>resolveBody=r)}));const pending=f.send();await Promise.resolve();f.expire();await pending;resolveBody({ok:true});await Promise.resolve();assert.equal(f.nodes['lead-form'].hidden,false);assert.equal(f.state().removed,0);
 });
 test('confirmed success closes the form and clears the saved request ID',async()=>{
- const f=fixture(async()=>({ok:true,json:async()=>({ok:true})}));await f.send();assert.equal(f.nodes['lead-form'].hidden,true);assert.equal(f.state().removed,1);assert.equal(f.state().cleared,true);
+ const f=fixture(async()=>({ok:true,json:async()=>({ok:true,saved_submission_id:'11111111-1111-4111-8111-111111111111'})}));await f.send();assert.equal(f.nodes['lead-form'].hidden,true);assert.equal(f.state().removed,1);assert.equal(f.state().cleared,true);
 });
 test('server rejection keeps the form without claiming success',async()=>{
  const f=fixture(async()=>({ok:false,json:async()=>({ok:false})}));await f.send();assert.equal(f.nodes['lead-form'].hidden,false);assert.equal(f.state().removed,0);
 });
+
+for (const result of [{ok:true},{ok:true,saved_submission_id:'different'}]) {
+ test('requires the matching submission acknowledgment '+JSON.stringify(result),async()=>{
+  const f=fixture(async()=>({ok:true,json:async()=>result}));
+  await f.send();
+  assert.equal(f.nodes['lead-form'].hidden,false);
+  assert.equal(f.state().removed,0);
+  assert.match(f.nodes.message.textContent,/לא התקבל אישור/);
+ });
+}

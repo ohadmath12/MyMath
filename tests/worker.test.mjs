@@ -155,9 +155,9 @@ test('registration cannot inject a lead receipt or sync operation',async()=>{
 
 test('public lead route uses challenge, allowlist and does not expose lead ids',async()=>{
  const calls=[];
- const request=new Request('https://form.example.test/api/lead-public',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({turnstile_token:'token',parent_name:'Parent',parent_phone:'0500000099',operation:'lead_sheet_export',status:'enrolled',lead_id:'forged'})});
+ const request=new Request('https://form.example.test/api/lead-public',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({turnstile_token:'token',parent_name:'Parent',client_submission_id:'12345678-1234-1234-1234-123456789012',parent_phone:'\u200f050–000–0099',operation:'lead_sheet_export',status:'enrolled',lead_id:'forged'})});
  const response=await handleRequest(request,env(),async(url,options)=>{calls.push([url,options]);return calls.length===1?Response.json({success:true,action:'lead',hostname:'form.example.test'}):Response.json({ok:true,lead_id:'private'})});
- assert.equal(response.status,200);assert.deepEqual(await response.json(),{ok:true});
+ assert.equal(response.status,200);assert.deepEqual(await response.json(),{ok:true,saved_submission_id:'12345678-1234-1234-1234-123456789012'});
  const p=JSON.parse(calls[1][1].body).payload;assert.equal(p.operation,'public_lead_intake');assert.equal(p.parent_name,'Parent');assert.equal(p.parent_phone,'0500000099');assert.equal(p.status,undefined);assert.equal(p.lead_id,undefined);
 });
 
@@ -176,4 +176,28 @@ test('prefill validates challenge, pins operation/token and exposes only form fi
   const data=await response.json();assert.equal(data.fields.parent_name,'Example');assert.equal(data.fields.internal_id,undefined);assert.equal(data.receipt,undefined);assert.equal(calls,2);
   const invalid=await handleRequest(req({lead_token:'bad',turnstile_token:'challenge'}),env(),fetcher);assert.equal(invalid.status,400);
   const denied=await handleRequest(req({lead_token:'a'.repeat(64),turnstile_token:'challenge'}),env(),async()=>Response.json({success:false}));assert.equal(denied.status,403);
+});
+
+test('public inquiry accepts pasted Israeli mobiles and rejects malformed digits', async () => {
+ const {normalizeInquiryMobile} = await import('../public/inquiry/mobile.mjs');
+ for (const number of ['050-000-0099', '\u2067+972 (50) 000–0099\u2069', '00972 50־000־0099', '972 50\u200f000\u200e0099']) {
+   assert.equal(normalizeInquiryMobile(number), '0500000099');
+ }
+ for (const number of [null, '050000009', '05000000999', '050a0000099', '03-000-0099', '++972500000099']) {
+   assert.equal(normalizeInquiryMobile(number), null);
+ }
+});
+test('public inquiry issues no save confirmation for a rejected, filtered or unconfirmed request', async () => {
+ for (const [input,upstream,status,callCount] of [
+   [{parent_phone:'050abc'},null,422,1],
+   [{parent_phone:'0500000099',honeypot:'autofilled'},null,502,1],
+   [{parent_phone:'0500000099'},{ok:false},502,2],
+   [{parent_phone:'0500000099'},{ok:'true'},502,2],
+ ]) {
+   let calls=0;
+   const req=new Request('https://form.example.test/api/lead-public',{method:'POST',body:JSON.stringify({...input,turnstile_token:'test'})});
+   const res=await handleRequest(req,env(),async()=>++calls===1?Response.json({success:true,action:'lead',hostname:'form.example.test'}):Response.json(upstream));
+   assert.equal(res.status,status);assert.equal(calls,callCount);
+   const body=await res.json();assert.equal(body.ok,false);assert.equal(body.saved_submission_id,undefined);
+ }
 });

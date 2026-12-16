@@ -18,7 +18,8 @@ async function saveInquiry(endpoint, payload) {
    (async()=>{
     const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload),signal:controller.signal});
     const result=await response.json();
-    if(!response.ok||!result.ok)throw new Error('not_saved');
+    if(response.status===422 && result.error==='invalid_phone')throw new Error('invalid_phone');
+    if(!response.ok || result.ok!==true || result.saved_submission_id!==submission)throw new Error('not_confirmed');
     return result;
    })(),
    new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(new Error('save_timeout'));},30000);})
@@ -41,8 +42,16 @@ form.addEventListener('submit',async e=>{
   await saveInquiry(endpoint,payload);
   form.hidden=true;message.textContent='תודה, הפרטים נשמרו. נמשיך את התיאום איתכם באופן אישי.';
   sessionStorage.removeItem(key);
- }catch{
-  message.textContent='לא התקבל אישור שמירה בזמן. הפרטים שהזנתם נשארו בטופס. לאחר אימות האבטחה אפשר ללחוץ שוב על שמירת הפרטים. אם התקלה חוזרת, פנו לאוהד וציינו את קוד הבדיקה: '+submission.slice(0,8);
+ }catch(error){
+  if(error.message==='invalid_phone'){
+   const phone=document.getElementById('parent_phone');
+   document.dispatchEvent(new CustomEvent('reveal-form-field',{detail:phone}));
+   phone.focus();
+   message.textContent='בדקו את מספר הטלפון של ההורה ונסו שוב.';
+  }else{
+   const reason=error.message==='save_timeout'?'האישור מתעכב.':'לא התקבל אישור שהפרטים נשמרו.';
+   message.textContent=reason+' השאירו את הטופס פתוח ונסו שוב. אם זה ממשיך, מסרו לאוהד את הקוד '+submission.slice(0,8)+'.';
+  }
   // Reuse the submission ID when the outcome is uncertain; never create a
   // second identity merely because the response was lost.
   challenge='';
