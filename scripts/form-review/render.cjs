@@ -61,7 +61,12 @@ async function scenario(browser,kind,route,entry){
    const cb=u.searchParams.get('onload');return req.fulfill({contentType:'application/javascript',body:widget+(cb?'window['+JSON.stringify(cb)+']?.();':'')});
   }
   const key=u.pathname.split('/').pop(),payload=req.request().postDataJSON?.bind(req.request());
-  const responses={registration_payment_terms:{ok:true,terms:f.terms,registration_saved:route==='saved-paid',payment_verified:route==='saved-paid',registration_id:'דוגמה'},'registration-prefill':{ok:true,fields:{}},family_registration_public:{ok:true,children:f.children,monthly_agorot:120000,initial_agorot:30000,payment_url:examplePay,recurring_starts_on:'2027-01-10'},'checkout-resume':{ok:true,checkouts:[],complete_set:false},read_trial_invitation:f.trial,submit_trial_invitation:f.trial,'checkout-status':{ok:true,state:completed?'completed':'pending',payment_confirmed:completed&&!f.cash&&!f.deferred,no_payment_required:f.deferred,deferred_recurring_start:f.deferred},'lead-public':{ok:true},lead:{ok:true},trial:{ok:true}};
+  const responses={registration_payment_terms:{ok:true,terms:f.terms,registration_saved:route==='saved-paid',payment_verified:route==='saved-paid',registration_id:'דוגמה'},'registration-prefill':{ok:true,fields:{}},family_registration_public:{ok:true,children:f.children,monthly_agorot:120000,initial_agorot:30000,payment_url:examplePay,recurring_starts_on:'2027-01-10'},'checkout-resume':{ok:true,checkouts:[],complete_set:false},read_trial_invitation:f.trial,submit_trial_invitation:f.trial,'checkout-status':{ok:true,state:completed?'completed':'pending',payment_confirmed:completed&&!f.cash&&!f.deferred,no_payment_required:f.deferred,deferred_recurring_start:f.deferred},lead:{ok:true},trial:{ok:true}};
+  if(method==='POST' && key==='lead-public'){
+   const id=payload().client_submission_id;
+   assert.match(id,/^[0-9a-f-]{36}$/i);
+   responses[key]={ok:true,saved_submission_id:id};
+  }
   if(key==='marathon'){
    const data=payload();
    responses.marathon=data.operation==='marathon_returning_context'?{ok:true,context:['returning','recorded'].includes(route)?{event:f.event,student:{first:'תלמיד',last:'לדוגמה',parent_phone:'0500000000',school_name:'',parent_name:''},payment_status:route==='recorded'?'recorded':'unregistered',can_submit:route!=='recorded'}:{legacy:true}}:{ok:true,amount:100,paymentStatus:f.cash?'cash':'ready',payment:{amount:100,url:examplePay}};
