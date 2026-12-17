@@ -30,7 +30,9 @@ function stageCheckoutDraft_(payload){
  var key=checkoutHash_(kind+':'+token+':'+n.client_submission_id),lock=LockService.getScriptLock();lock.waitLock(30000);
  try{
   var s=checkoutSheet_(),rows=checkoutRows_(s),i=rows.findIndex(function(r){return r[0]===key;});
-  if(i>=0){var old=JSON.parse(DriveApp.getFileById(rows[i][3]).getBlob().getDataAsString());if ((old.agreement || payload.agreement_view != null) && (!old.agreement || !payload.agreement_view || Object.keys(old.agreement.view).some(function(k){ return JSON.stringify(old.agreement.view[k]) !== JSON.stringify(payload.agreement_view[k]); }))) throw Error('draft_changed');
+  if(i>=0){var old=JSON.parse(DriveApp.getFileById(rows[i][3]).getBlob().getDataAsString());
+    if(rows[i][4]==='pending'&&old.terms!==checkoutTerms_(t.terms))throw Error('draft_terms_changed');
+    if ((old.agreement || payload.agreement_view != null) && (!old.agreement || !payload.agreement_view || Object.keys(old.agreement.view).some(function(k){ return JSON.stringify(old.agreement.view[k]) !== JSON.stringify(payload.agreement_view[k]); }))) throw Error('draft_changed');
     if(JSON.stringify(old.payload)!==JSON.stringify(Object.assign({},n,kind==='lead'?{lead_token:token}:{trial_token:token})))throw Error('draft_changed');return {ok:true,checkout_token:old.receipt,payment_url:old.payment_url,state:rows[i][4]};}
   if(rows.some(function(r){return r[9]===checkoutHash_(kind+':'+token)&&['pending','paid'].indexOf(r[4])>=0;}))throw Error('existing_checkout_resume_required');
   var receipt=(Utilities.getUuid()+Utilities.getUuid()).replace(/-/g,''),data={receipt:receipt,kind:kind,token:token,family_token:family,terms:checkoutTerms_(t.terms),payment_url:t.terms.payment_url||'',payload:Object.assign({},n,kind==='lead'?{lead_token:token}:{trial_token:token})};
@@ -100,18 +102,55 @@ function checkoutResume_(p){
  if(!/^[a-f0-9]{64}$/.test(p.token||'')||['lead','trial','family'].indexOf(p.kind)<0)throw Error('invalid_invitation');
  var invitations=p.kind==='family'?checkoutRpc_('family_registration_public',{token:p.token}).children.map(function(c){return {kind:'lead',token:c.token};}):[{kind:p.kind,token:p.token}];
  var rows=checkoutRows_(checkoutSheet_()),found=[];
- invitations.forEach(function(c){var hash=checkoutHash_(c.kind+':'+c.token),r=rows.slice().reverse().find(function(v){return v[9]===hash&&['expired','terms_changed'].indexOf(v[4])<0;});if(r){var d=JSON.parse(DriveApp.getFileById(r[3]).getBlob().getDataAsString());found.push({checkout_token:d.receipt,state:r[4],payment_url:['paid','completed'].indexOf(r[4])>=0?'':d.payment_url,registrationId:r[5]||null,armed:r[7]===true,child_token:d.token});}});
+ invitations.forEach(function(c){
+  var hash=checkoutHash_(c.kind+':'+c.token),r=rows.slice().reverse().find(function(v){
+   return v[9]===hash&&(p.kind!=='family'||['expired','terms_changed'].indexOf(v[4])<0);
+  });
+  if(!r)return;
+  var d=JSON.parse(DriveApp.getFileById(r[3]).getBlob().getDataAsString());
+  var item={checkout_token:d.receipt,state:r[4],payment_url:'',registrationId:r[5]||null,armed:r[7]===true,child_token:d.token};
+  if(p.kind==='family'){
+   if(['paid','completed'].indexOf(r[4])<0)item.payment_url=d.payment_url;
+  }else{
+   item.payment_confirmed=r[10]===true;
+   item.no_payment_required=checkoutDeferred_(JSON.parse(d.terms));
+   item.payment_state='waiting';
+   if(r[4]==='pending'&&!item.payment_confirmed&&d.payment_url){
+    try{
+     var current=checkoutRpc_('registration_payment_terms',{kind:c.kind,token:c.token});
+     if(!current.terms||checkoutTerms_(current.terms)!==d.terms)item.payment_state='terms_changed';
+     else if(current.payment_verified===true)item.payment_confirmed=true;
+     else if(current.registration_saved!==true){
+      var status=checkoutRpc_('registration_grow_status',{kind:c.kind,token:c.token,refresh:true});
+      if(status.paid===true)item.payment_confirmed=true;
+      else if(['unavailable','review','terms_changed'].indexOf(status.state)>=0)item.payment_state='review';
+      else if(status.state==='pending'&&status.paid===false&&status.can_complete===false){
+       item.payment_url=d.payment_url;
+       item.payment_state='ready';
+      }
+     }
+    }catch(e){item.payment_state='waiting';}
+   }
+  }
+  found.push(item);
+ });
  return {ok:true,checkouts:found,complete_set:found.length===invitations.length};
 }
 
 function checkoutPaymentState_(kind,token){
  var d=checkoutRpc_('registration_grow_status',{kind:kind,token:token,refresh:true});
  for(var i=0;d.state==='checking'&&i<3;i++){Utilities.sleep(2000);d=checkoutRpc_('registration_grow_status',{kind:kind,token:token,refresh:false});}
- if(!d.can_complete&&d.state!=='pending')throw Error('payment_check_unavailable');return d;
+ if(!d.can_complete&&!(d.state==='pending'&&d.paid===false&&d.can_complete===false))throw Error('payment_check_unavailable');return d;
 }
 function stageCheckout_(payload){
  var d=stageCheckoutDraft_(payload);if(payload.family_token)return d;
- var state=checkoutPaymentState_(payload.lead_token?'lead':'trial',payload.lead_token||payload.trial_token);
+ if(d.state!=='pending'){d.payment_url='';return d;}
+ var state;
+ try{state=checkoutPaymentState_(payload.lead_token?'lead':'trial',payload.lead_token||payload.trial_token);}
+ catch(e){
+  // The signed draft already exists. A verification outage must never discard its receipt.
+  d.payment_url='';d.state='checking_payment';return d;
+ }
  if(state.can_complete){d.payment_url='';var f=checkoutFind_(d.checkout_token);checkoutProcessRow_(f.row);d.state=checkoutStatus_({checkout_token:d.checkout_token}).state;}
  return d;
 }

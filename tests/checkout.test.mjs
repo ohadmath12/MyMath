@@ -79,3 +79,28 @@ assert.ok(directDraft.checkout_token);
 assert.equal(ctx.stageCheckoutDraft_(direct).checkout_token,directDraft.checkout_token);
 assert.equal(checked,1);
 console.log('PASS direct registration: signed quote and submitted child validated before payment; retry reuses draft');
+
+// A failed provider check occurs after the signed draft has already been committed.
+const regularRpc=standardRpc;
+terms.monthly_method='recurring';terms.initial_agorot=20000;terms.monthly_agorot=55000;
+const retryInput={...input,lead_token:'9'.repeat(64),client_submission_id:randomUUID()};
+let provider='unavailable';
+ctx.checkoutRpc_=(name,body)=>{
+ if(name!=='registration_grow_status')return regularRpc(name,body);
+ if(provider==='offline')throw Error('temporary network failure');
+ return {ok:true,state:provider,paid:provider==='paid',can_complete:provider==='paid'};
+};
+const beforeDrafts=files.size;
+const delayed=ctx.stageCheckout_(retryInput);
+assert.equal(delayed.state,'checking_payment');assert.equal(delayed.payment_url,'');
+const recover=()=>ctx.checkoutResume_({kind:'lead',token:retryInput.lead_token}).checkouts[0];
+for(provider of ['offline','unavailable','try_later','checking','review','paid']){
+ const resumed=recover();assert.equal(resumed.checkout_token,delayed.checkout_token);assert.equal(resumed.payment_url,'');
+ assert.equal(resumed.payment_confirmed,provider==='paid');
+}
+provider='unavailable';assert.equal(recover().payment_state,'review');
+provider='pending';
+assert.equal(recover().payment_url,terms.payment_url);assert.equal(recover().payment_state,'ready');
+terms.monthly_agorot+=100;assert.equal(recover().payment_url,'');assert.equal(recover().payment_state,'terms_changed');
+terms.monthly_agorot-=100;assert.equal(files.size,beforeDrafts+1);
+console.log('PASS provider delay returns one durable receipt; recovery uses its exact URL only after matching terms and an explicit pending result');
