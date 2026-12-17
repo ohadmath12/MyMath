@@ -77,6 +77,18 @@ function mwResult_(log,row,status,detail,participantRow,uid,event){log.getRange(
 function mwReview_(message){var e=Error(message);e.review=true;throw e;}
 function mwProcess_(ss,log,lr,p){
  if(p.registrationEventId)return mwEventProcess_(log,lr,p);
+ if(mwPersonalCredit_(p)){
+  // The intake log is durable before this RPC. A failed import is retried by the existing intake trigger.
+  try{var result=mwEventRpc_('import_marathon_registration',{p:{
+   source_key:'receipt:'+p.id,student_first_name:p.first,student_last_name:p.last,parent_name:p.parent,
+   parent_phone:p.phone,school_name:p.school,grade:p.grade,study_level:p.level,quoted_agorot:Math.round(p.checkout.amount*100),
+   agreed_method:'grow',received_agorot:0,status:'pending',attendance:'pending',notes:mwRequestNotes_(p)
+  }});
+  if(!result||!result.id)return;
+  }catch(e){return;}
+  mwResult_(log,lr,'נקלט','פרטים נשמרו לבדיקת תשלום','',result.id,'');
+  return;
+ }
  try{
   var sh=ss.getSheetByName('משתתפי מרתונים'),rows=sh.getRange('A5:X1000').getValues();
   var receipt=rows.findIndex(function(r){return String(r[16]).indexOf('טופס מרתון: '+p.id)>=0;});
@@ -108,6 +120,10 @@ function mwCheckout_(){var s=mwPaymentSettings_();if(!s.url)return null;if(typeo
 function mwIntakeResponse_(ss,log,row,p){
  if(p.version!==2)return{ok:true};
  var receipt=log.getRange(row,1,1,19).getValues()[0];
+ if(mwPersonalCredit_(p)){
+  if(receipt[13]==='ממתין')return{ok:true,paymentStatus:'pending'};
+  if(receipt[13]==='נקלט')return mwPriceResponse_(p.invitationId,p.checkout);
+ }
  if(receipt[13]!=='נקלט')return{ok:true,paymentStatus:'review'};
  var person=ss.getSheetByName('משתתפי מרתונים').getRange(Number(receipt[15]),1,1,24).getValues()[0];
  if(mwReceipt_(person)!==p.id||person[17]==='בוטל')return{ok:true,paymentStatus:'review'};
@@ -142,13 +158,43 @@ function mwBindInvitation_(p,token){var invitation=mwInvitation_(token);if(p.ver
  root.ParentNameContract={normalize:normalize};
 })(typeof module==='object'?module.exports:globalThis);
 
+// Only per-invitation quick checkout links can be reconciled to this receipt ID.
+function mwPersonalCredit_(p){
+ return !!(p.invitationId&&!p.registrationEventId&&p.checkout&&p.checkout.method==='grow'&&
+  p.checkout.revision===p.invitationId&&/^https:\/\/ohad-lavon\.com\/forms\/pay\/#[a-f0-9]{64}$/.test(p.checkout.url));
+}
+function mwPriceResponse_(id,terms,state){
+ if(!state){
+  try{state=mwEventRpc_('marathon_price_status',{invitation_id:id}).state;}
+  catch(e){return{ok:true,paymentStatus:'pending'};}
+ }
+ if(state==='paid')return{ok:true,paymentStatus:'recorded'};
+ if(state==='pending')return{ok:true,paymentStatus:'ready',payment:{amount:terms.amount,url:mwGrowUrl_(terms.url)}};
+ return{ok:true,paymentStatus:state==='missing'?'pending':'review'};
+}
+function mwPriceContext_(inv){
+ var state=mwEventRpc_('marathon_price_status',{invitation_id:inv.id}).state;
+ var log=SpreadsheetApp.openById(MW_BOOK).getSheetByName(MW_LOG),row;
+ if(log&&log.getLastRow()>1){
+  var hit=log.getRange(2,1,log.getLastRow()-1,1).createTextFinder(inv.id).matchEntireCell(true).findNext();
+  if(hit)row=log.getRange(hit.getRow(),1,1,19).getValues()[0];
+ }
+ if(!row&&state==='missing')return{personal_credit:true,submitted:false};
+ if(!row)return{personal_credit:true,submitted:true,checkout:{paymentStatus:'review'}};
+ var p=JSON.parse(row[18]);
+ var exact=mwPersonalCredit_(p)&&p.id===inv.id&&p.invitationId===inv.id&&p.checkout.amount===inv.amount&&p.checkout.url===inv.url;
+ var response=exact&&['נקלט','ממתין'].indexOf(row[13])>=0?mwPriceResponse_(inv.id,p.checkout,state):{paymentStatus:'review'};
+ return{personal_credit:true,submitted:true,checkout:response};
+}
 // Read-only: no Sheet access, queue sync, checkout creation or status mutation.
 function mwReturningContext_(token){
  var inv=mwInvitation_(token);
+ if(mwPersonalCredit_({invitationId:inv.id,registrationEventId:inv.registrationEventId,checkout:{method:inv.method,url:inv.url,revision:inv.id}}))return mwPriceContext_(inv);
  if(!inv.registrationEventId)return{legacy:true};
  if(!inv.registrationEventGrantId)throw Error('invalid_invitation');
  var c=mwEventRpc_('marathon_returning_context',{event_id:inv.registrationEventId,grant_id:inv.registrationEventGrantId});
  if(!c||!c.event||!c.student||c.event.id!==inv.registrationEventId||mwName_(c.student.first)!==mwName_(inv.first)||mwName_(c.student.last)!==mwName_(inv.last)||mwPhone_(c.student.parent_phone,false)!==inv.phone)throw Error('invitation_identity');
+ if(c.payment_status==='recorded'&&c.remaining_agorot!==0){c.payment_status='review';c.can_submit=false;c.can_resume=false;}
  return c;
 }
 function mwReturningSubmission_(a){

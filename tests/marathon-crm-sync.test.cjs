@@ -24,3 +24,30 @@ checkout.known=false;assert.equal(ctx.mwCrmCheckout_({}, {id:receiptId}),'pendin
 fail=true;assert.equal(ctx.mwCrmCheckout_({}, {id:receiptId}),'pending');
 assert.equal(ctx.mwCrmCheckout_({}, {id:'missing'}),'pending');
 console.log('PASS: CRM checkout permits unpaid, prevents repeated paid checkout, holds blocked/missing/unreachable records');
+
+{
+ const id='10000000-0000-4000-8000-000000000002';
+ const inv={id,method:'grow',amount:120,url:'https://ohad-lavon.com/forms/pay/#'+'b'.repeat(64)};
+ const p={id,invitationId:id,checkout:{...inv,revision:id},kind:'interest',first:'Test',last:'Child',parent:'Demo Parent',school:'',phone:'0500000000',grade:'י',level:'4 יח״ל',notes:''};
+ let state='missing',record=null,imports=0;
+ const log={getLastRow:()=>record?2:1,getRange:()=>({createTextFinder:()=>({matchEntireCell:()=>({findNext:()=>({getRow:()=>2})})}),getValues:()=>[record]})};
+ ctx.SpreadsheetApp={openById:()=>({getSheetByName:()=>log})};
+ ctx.mwEventRpc_=(name,args)=>{
+  if(name==='marathon_price_status'){assert.equal(args.invitation_id,id);return{state};}
+  assert.equal(name,'import_marathon_registration');assert.equal(args.p.source_key,'receipt:'+id);
+  assert.equal(args.p.quoted_agorot,12000);assert.equal(args.p.received_agorot,0);imports++;
+  return {id};
+ };
+ assert.equal(ctx.mwPriceContext_(inv).submitted,false);
+ record=Array(19).fill('');record[13]='ממתין';record[18]=JSON.stringify(p);
+ assert.equal(ctx.mwPriceContext_(inv).checkout.paymentStatus,'pending');
+ ctx.mwResult_=(_log,_row,status)=>record[13]=status;
+ ctx.mwProcess_({},log,2,p);
+ assert.equal(imports,1);assert.equal(record[13],'נקלט');
+ for(const [current,expected] of [['pending','ready'],['review','review'],['paid','recorded']]){
+  state=current;const result=ctx.mwPriceContext_(inv).checkout;
+  assert.equal(result.paymentStatus,expected);assert.equal(!!result.payment,expected==='ready');
+ }
+ assert.equal(ctx.mwPriceContext_({...inv,amount:121}).checkout.paymentStatus,'review');
+ assert.equal(imports,1);
+}

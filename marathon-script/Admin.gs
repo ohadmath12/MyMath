@@ -172,7 +172,7 @@ function mwEventResponse_(log,row,p){
  try{
   var state=mwEventRpc_('marathon_checkout_state',{source:'receipt:'+p.id});
   if(!state.known||state.registration_event_id!==p.registrationEventId)return{ok:true,paymentStatus:'pending'};
-  if(state.paid)return{ok:true,paymentStatus:'recorded'};
+  if(state.paid)return{ok:true,paymentStatus:state.remaining_agorot===0&&state.quoted_agorot===Math.round(p.checkout.amount*100)?'recorded':'review'};
   if(state.blocked||state.quoted_agorot!==Math.round(p.checkout.amount*100)||state.checkout_code!==p.checkout.revision||state.remaining_agorot!==state.quoted_agorot)return{ok:true,paymentStatus:'review'};
   // Recheck availability/grant before exposing an unpaid checkout. Do not use
   // a prior event's payment or silently charge the full amount after part-pay.

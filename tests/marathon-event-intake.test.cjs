@@ -21,7 +21,7 @@ ctx.mwEventRpc_=(name,args)=>{
   const existing=identities.get(identity),result=existing||{id:uuid(20+identities.size),registration_event_id:p.registration_event_id,quoted_agorot:10000};
   identities.set(identity,result);records.set(p.source_key,result);return{...result,duplicate:!!existing};
  }
- if(name==='marathon_checkout_state')return{known:true,...records.get(args.source),paid,blocked,remaining_agorot:partPaid?5000:10000,checkout_code:revision};
+ if(name==='marathon_checkout_state')return{known:true,...records.get(args.source),paid,blocked,remaining_agorot:partPaid?5000:paid?0:10000,checkout_code:revision};
  throw Error(name);
 };
 const p={id:uuid(10),first:'Test',last:'Pupil',parent:'Parent Example',phone:'0500000000',school:'',grade:'י',level:'4 יח״ל',studentPhone:'',email:'',notes:'',event:'',kind:'interest',version:2,registrationEventId:event,registrationEventGrantId:grant};
@@ -34,7 +34,7 @@ assert.throws(()=>ctx.mwEventIntake_({},{...p,registrationEventId:other}),/recei
 partPaid=true;assert.equal(ctx.mwEventIntake_({},p).paymentStatus,'review');partPaid=false;
 blocked=true;assert.equal(ctx.mwEventIntake_({},p).paymentStatus,'review');blocked=false;
 lookup=false;assert.equal(ctx.mwEventIntake_({},p).paymentStatus,'pending');
-paid=true;assert.equal(ctx.mwEventIntake_({},p).paymentStatus,'recorded');paid=false;lookup=true;
+paid=true;partPaid=true;assert.equal(ctx.mwEventIntake_({},p).paymentStatus,'review');partPaid=false;assert.equal(ctx.mwEventIntake_({},p).paymentStatus,'recorded');paid=false;lookup=true;
 failImport=true;assert.throws(()=>ctx.mwEventIntake_({},{...p,id:uuid(13)}),/network/);assert.equal(rows[3][13],'ממתין');
 failImport=false;ctx.mwProcess_({},log,5,JSON.parse(rows[3][18]));assert.equal(rows[3][13],'נקלט');
 ctx.mwInvitation_=()=>({id:uuid(30),first:p.first,last:p.last,phone:p.phone,registrationEventId:event,registrationEventGrantId:grant});
