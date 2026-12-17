@@ -50,6 +50,13 @@ export async function marathonRequest(request,env,fetchImpl,{json,validateTurnst
 }
 
 function publicReturningContext(c){
+ if(c&&c.personal_credit===true){
+  if(typeof c.submitted!=='boolean')throw Error('invalid_context');
+  if(!c.submitted)return {personal_credit:true,submitted:false};
+  const status=c.checkout?.paymentStatus;
+  if(!['ready','pending','recorded','review'].includes(status))throw Error('invalid_context');
+  return {personal_credit:true,submitted:true,checkout:{paymentStatus:status,...(status==='ready'?{payment:safePayment(c.checkout.payment)}:{})}};
+ }
  if(c&&c.legacy===true)return{legacy:true};
  const e=c&&c.event,s=c&&c.student;
  if(!e||!s||typeof e.id!=='string'||typeof e.title!=='string'||e.title.length>160||!Number.isInteger(e.quoted_agorot)||e.quoted_agorot<=0||e.quoted_agorot>1000000||!['unregistered','pending','recorded','review','closed'].includes(c.payment_status))throw Error('invalid_context');

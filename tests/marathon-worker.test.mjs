@@ -25,3 +25,16 @@ for(const url of ['https://pay.grow.link.evil.test/x','javascript:alert(1)','htt
  const r=await handleRequest(req({turnstile_token:'t',form_version:2}),env,async(u)=>u.includes('siteverify')?Response.json({success:true,hostname:'ohadmath12.github.io',action:'marathon'}):Response.json({ok:true,paymentStatus:'ready',payment:{amount:100,url}}));assert.equal(r.status,502);assert.equal((await r.json()).payment,undefined);
 });
 test('cash response has amount but never exposes a checkout URL',async()=>{const r=await handleRequest(req({turnstile_token:'t',form_version:2,invitation_token:'a'.repeat(64)}),env,async(url,opts)=>{if(url.includes('siteverify'))return Response.json({success:true,hostname:'ohadmath12.github.io',action:'marathon'});assert.equal(JSON.parse(opts.body).payload.invitation_token,'a'.repeat(64));return Response.json({ok:true,paymentStatus:'cash',amount:75,payment:{amount:100,url:'https://pay.grow.link/stale'}});});assert.deepEqual(await r.json(),{ok:true,paymentStatus:'cash',amount:75});});
+test('a personal credit invitation resumes with only its validated status and payment',async()=>{
+ const read=async context=>{
+  const response=await handleRequest(req({operation:'marathon_returning_context',invitation_token:'a'.repeat(64)}),env,
+   async()=>Response.json({ok:true,context}));
+  return {status:response.status,body:await response.json()};
+ };
+ for(const paymentStatus of ['pending','review','recorded','ready']){
+  const payment={amount:120,url:'https://ohad-lavon.com/forms/pay/#'+'c'.repeat(64)};
+  const {body}=await read({personal_credit:true,submitted:true,student:'private',checkout:{paymentStatus,payment,source:'secret'}});
+  assert.deepEqual(body.context,{personal_credit:true,submitted:true,checkout:{paymentStatus,...(paymentStatus==='ready'?{payment}:{})}});
+ }
+ assert.equal((await read({personal_credit:true,submitted:true,checkout:{paymentStatus:'ready',payment:{amount:120,url:'https://untrusted.invalid'}}})).status,502);
+});
