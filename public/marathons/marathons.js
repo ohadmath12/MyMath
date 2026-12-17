@@ -46,7 +46,7 @@ form.addEventListener('submit',function(e){
  var canonical=JSON.stringify(data);if(canonical!==submittedPayload){submissionId=uuid();submittedPayload=canonical;}data.client_submission_id=submissionId;data.turnstile_token=challenge;
  pending=true;updateButton();button.textContent='שומרים את הבקשה…';
  submit(data).then(function(body){
-  if(personalCredit){
+  if(personalCredit||returningContext){
    renderPersonal(body);
    submissionId='';submittedPayload='';success.focus();
    return;
@@ -80,17 +80,26 @@ function renderPersonal(result){
  if(!check.hidden&&!document.hidden)refreshTimer=setTimeout(refreshPersonal,30000);
 }
 function refreshPersonal(){
- if(refreshBusy||!personalCredit||!personalState||personalState==='recorded'||document.hidden)return;
+ if(refreshBusy||(!personalCredit&&!returningContext)||!personalState||personalState==='recorded'||document.hidden)return;
  refreshBusy=true;
  var check=document.getElementById('personal-check');check.disabled=true;
  submit({operation:'marathon_returning_context',invitation_token:invitationToken})
  .then(function(r){
-  if(!r.context||!r.context.personal_credit||!r.context.submitted)throw Error();
-  renderPersonal(r.context.checkout);
+  var c=r.context;
+  if(personalCredit&&c&&c.personal_credit&&c.submitted){renderPersonal(c.checkout);return;}
+  if(!returningContext||!c||!c.event||c.event.id!==returningContext.event.id)throw Error();
+  return showEventCheckout(c);
  }).catch(function(){
   renderPersonal({paymentStatus:'pending'});
   document.getElementById('payment-message').textContent='לא הצלחנו לבדוק כרגע. אפשר לנסות שוב מאותו קישור.';
  }).finally(function(){refreshBusy=false;check.disabled=false;});
+}
+function showEventCheckout(c){
+ if(c.payment_status==='recorded'){renderPersonal({paymentStatus:'recorded'});return;}
+ if(c.payment_status==='pending'&&c.can_resume){
+  return submit({operation:'marathon_returning_resume',invitation_token:invitationToken}).then(renderPersonal);
+ }
+ renderPersonal({paymentStatus:'review'});
 }
 if(isReturning){
  document.getElementById('another').hidden=true;
@@ -122,7 +131,7 @@ if(isReturning){
    // The historical full name is never split or treated as explicit surname evidence.
    var messages={unregistered:'השלימו את פרטי ההורה ואשרו הרשמה למרתון הזה.',pending:'ההרשמה כבר שמורה. התשלום עדיין לא אושר; אין צורך להירשם שוב.',recorded:'התשלום למרתון הזה התקבל. אין לשלם שוב.',review:'ההרשמה בבדיקה. אין לשלם שוב עד להשלמת הבירור.',closed:'ההרשמה למרתון הזה אינה זמינה.'};
    contextStatus.textContent=messages[c.payment_status]||messages.review;form.hidden=!c.can_submit;
-   if(c.can_resume){return submit({operation:'marathon_returning_resume',invitation_token:invitationToken}).then(function(result){showPayment(result);success.hidden=false;});}
+   if(!c.can_submit&&['pending','recorded','review'].includes(c.payment_status))return showEventCheckout(c);
    success.hidden=true;
   }).catch(function(e){returningContext=null;form.hidden=true;contextStatus.textContent=e.message||'לא ניתן לאמת את ההזמנה כרגע. נסו לבדוק שוב.';}).finally(function(){contextLoading=false;refresh.disabled=false;updateButton();releaseLoading();});
  }
