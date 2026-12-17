@@ -75,6 +75,7 @@ function renderPersonal(result){
  }else{
   heading.textContent='מכינים את התשלום';message.textContent='הפרטים נשמרו. אפשר לחזור לקישור הזה בהמשך.';
  }
+ if(returningContext&&returningContext.event)message.textContent=returningContext.event.title+' · '+message.textContent;
  var check=document.getElementById('personal-check');check.hidden=personalState==='recorded';
  clearTimeout(refreshTimer);
  if(!check.hidden&&!document.hidden)refreshTimer=setTimeout(refreshPersonal,30000);
