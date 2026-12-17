@@ -79,12 +79,16 @@ function mwProcess_(ss,log,lr,p){
  if(p.registrationEventId)return mwEventProcess_(log,lr,p);
  if(mwPersonalCredit_(p)){
   // The intake log is durable before this RPC. A failed import is retried by the existing intake trigger.
-  try{var result=mwEventRpc_('import_marathon_registration',{p:{
+  try{
+   // A legacy importer would add an unpaid participant to the placement queue.
+   var before=mwEventRpc_('marathon_price_status',{invitation_id:p.id});
+   if(!before||['missing','pending','review','paid'].indexOf(before.state)<0)return;
+   var result=mwEventRpc_('import_marathon_registration',{p:{
    price_invitation:true,source_key:'receipt:'+p.id,student_first_name:p.first,student_last_name:p.last,parent_name:p.parent,
    parent_phone:p.phone,school_name:p.school,grade:p.grade,study_level:p.level,quoted_agorot:Math.round(p.checkout.amount*100),
    agreed_method:'grow',received_agorot:0,status:'pending',attendance:'pending',notes:mwRequestNotes_(p)
   }});
-  if(!result||!result.id)return;
+   if(!result||!result.id)return;
   }catch(e){return;}
   mwResult_(log,lr,'נקלט','פרטים נשמרו לבדיקת תשלום','',result.id,'');
   return;
