@@ -69,7 +69,8 @@ async function scenario(browser,kind,route,entry){
   }
   if(key==='marathon'){
    const data=payload();
-   responses.marathon=data.operation==='marathon_returning_context'?{ok:true,context:['returning','recorded'].includes(route)?{event:f.event,student:{first:'תלמיד',last:'לדוגמה',parent_phone:'0500000000',school_name:'',parent_name:''},payment_status:route==='recorded'?'recorded':'unregistered',can_submit:route!=='recorded'}:route==='grow'?{personal_credit:true,submitted:false}:{legacy:true}}:{ok:true,amount:100,paymentStatus:f.cash?'cash':'ready',payment:{amount:100,url:examplePay}};
+   const meeting={title:f.event.title,starts_at:f.event.starts_at,amount:f.event.quoted_agorot/100,method:f.cash?'cash':'grow'};
+   responses.marathon=data.operation==='marathon_returning_context'?{ok:true,context:['returning','recorded'].includes(route)?{event:f.event,student:{first:'תלמיד',last:'לדוגמה',parent_phone:'0500000000',school_name:'',parent_name:''},payment_status:route==='recorded'?'recorded':'unregistered',can_submit:route!=='recorded'}:route==='grow'?{personal_credit:true,submitted:false,meeting}:route==='cash'?{legacy:true,meeting}:{legacy:true}}:{ok:true,amount:100,paymentStatus:f.cash?'cash':'ready',payment:{amount:100,url:examplePay}};
   }
   if(method==='POST'&&Object.hasOwn(responses,key))return req.fulfill({json:responses[key]});
   unexpected.push(method+' '+u.pathname);return req.abort();

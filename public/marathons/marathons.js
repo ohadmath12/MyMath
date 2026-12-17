@@ -112,6 +112,15 @@ if(isReturning){
   contextLoading=true;form.hidden=true;success.hidden=true;var oldLink=document.getElementById('payment-link');oldLink.hidden=true;oldLink.removeAttribute('href');refresh.disabled=true;contextStatus.textContent='בודקים את פרטי ההזמנה…';updateButton();
   submit({operation:'marathon_returning_context',invitation_token:invitationToken}).then(function(body){
    var c=body.context;
+   if(c&&c.meeting){
+    var meeting=c.meeting,summary=document.getElementById('selected-marathon')||document.createElement('section');
+    summary.id='selected-marathon';summary.replaceChildren();
+    summary.className='returning-context';summary.setAttribute('aria-label','פרטי המרתון');
+    var title=document.createElement('h2'),terms=document.createElement('p');
+    title.textContent=meeting.title;
+    terms.textContent=new Intl.DateTimeFormat('he-IL',{timeZone:'Asia/Jerusalem',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(meeting.starts_at))+' · '+meeting.amount.toLocaleString('he-IL')+' ₪ · '+(meeting.method==='cash'?'מזומן':'אשראי');
+    summary.append(title,terms);contextPanel.parentNode.insertBefore(summary,contextPanel);
+   }
    if(c&&c.personal_credit===true){
     personalCredit=true;isReturning=false;
     if(c.submitted){renderPersonal(c.checkout);return;}

@@ -77,17 +77,25 @@ function mwResult_(log,row,status,detail,participantRow,uid,event){log.getRange(
 function mwReview_(message){var e=Error(message);e.review=true;throw e;}
 function mwProcess_(ss,log,lr,p){
  if(p.registrationEventId)return mwEventProcess_(log,lr,p);
- if(mwPersonalCredit_(p)){
+ if(mwPersonalCredit_(p)||p.checkout&&p.checkout.meeting){
   // The intake log is durable before this RPC. A failed import is retried by the existing intake trigger.
   try{
    // A legacy importer would add an unpaid participant to the placement queue.
-   var before=mwEventRpc_('marathon_price_status',{invitation_id:p.id});
-   if(!before||['missing','pending','review','paid'].indexOf(before.state)<0)return;
-   var result=mwEventRpc_('import_marathon_registration',{p:{
-   price_invitation:true,source_key:'receipt:'+p.id,student_first_name:p.first,student_last_name:p.last,parent_name:p.parent,
+   var credit=mwPersonalCredit_(p);
+   if(credit){
+    var before=mwEventRpc_('marathon_price_status',{invitation_id:p.id});
+    if(!before||['missing','pending','review','paid'].indexOf(before.state)<0)return;
+   }
+   var draft={
+   source_key:'receipt:'+p.id,student_first_name:p.first,student_last_name:p.last,parent_name:p.parent,
    parent_phone:p.phone,school_name:p.school,grade:p.grade,study_level:p.level,quoted_agorot:Math.round(p.checkout.amount*100),
-   agreed_method:'grow',received_agorot:0,status:'pending',attendance:'pending',notes:mwRequestNotes_(p)
-  }});
+   agreed_method:p.checkout.method,received_agorot:0,status:'pending',attendance:'pending',notes:mwRequestNotes_(p)
+   };
+   if(credit)draft.price_invitation=true;
+   if(p.checkout.meeting){
+    draft.selected_target_kind=p.checkout.meeting.kind;draft.selected_target_id=p.checkout.meeting.id;
+   }
+   var result=mwEventRpc_('import_marathon_registration',{p:draft});
    if(!result||!result.id)return;
   }catch(e){return;}
   mwResult_(log,lr,'נקלט','פרטים נשמרו לבדיקת תשלום','',result.id,'');
@@ -124,6 +132,10 @@ function mwCheckout_(){var s=mwPaymentSettings_();if(!s.url)return null;if(typeo
 function mwIntakeResponse_(ss,log,row,p){
  if(p.version!==2)return{ok:true};
  var receipt=log.getRange(row,1,1,19).getValues()[0];
+ if(p.checkout&&p.checkout.meeting&&p.checkout.method==='cash'){
+  if(receipt[13]==='נקלט')return{ok:true,paymentStatus:'cash',amount:p.checkout.amount};
+  return{ok:true,paymentStatus:receipt[13]==='ממתין'?'pending':'review'};
+ }
  if(mwPersonalCredit_(p)){
   if(receipt[13]==='ממתין')return{ok:true,paymentStatus:'pending'};
   if(receipt[13]==='נקלט')return mwPriceResponse_(p.invitationId,p.checkout);
@@ -141,7 +153,7 @@ function mwIntakeResponse_(ss,log,row,p){
 
 function mwInvitation_(token){if(typeof token!=='string'||! /^[a-f0-9]{64}$/.test(token))throw Error('invalid_invitation');var props=PropertiesService.getScriptProperties(),key=mwTokenHash_(token),raw=props.getProperty('MW_INV_TOKEN_'+key);if(!raw)throw Error('invalid_invitation');var p=JSON.parse(props.getProperty('MW_INV_'+raw)||'null');if(!p||p.revoked||Date.now()>p.expires)throw Error('invalid_invitation');return p;}
 function mwTokenHash_(token){return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,token).map(function(b){return('0'+((b+256)%256).toString(16)).slice(-2);}).join('');}
-function mwInvitationTerms_(id){var p=JSON.parse(PropertiesService.getScriptProperties().getProperty('MW_INV_'+id)||'null');if(!p||p.revoked||Date.now()>p.expires)throw Error('invalid_invitation');return{amount:p.amount,url:p.url,method:p.method,revision:p.id};}
+function mwInvitationTerms_(id){var p=JSON.parse(PropertiesService.getScriptProperties().getProperty('MW_INV_'+id)||'null');if(!p||p.revoked||Date.now()>p.expires)throw Error('invalid_invitation');return Object.assign({amount:p.amount,url:p.url,method:p.method,revision:p.id},p.meeting?{meeting:p.meeting}:{});}
 
 function mwBindInvitation_(p,token){var invitation=mwInvitation_(token);if(p.version!==2||(!invitation.priceOnly&&(mwName_(p.first)!==mwName_(invitation.first)||mwName_(p.last)!==mwName_(invitation.last)||p.phone!==invitation.phone)))throw Error("invitation_identity");
  if(invitation.registrationEventId){if(p.registrationEventId&&p.registrationEventId!==invitation.registrationEventId)throw Error('invitation_identity');p.registrationEventId=invitation.registrationEventId;p.registrationEventGrantId=invitation.registrationEventGrantId||null;}
@@ -193,8 +205,12 @@ function mwPriceContext_(inv){
 // Read-only invitation context. Never syncs the queue or creates a checkout.
 function mwReturningContext_(token){
  var inv=mwInvitation_(token);
- if(mwPersonalCredit_({invitationId:inv.id,registrationEventId:inv.registrationEventId,checkout:{method:inv.method,url:inv.url,revision:inv.id}}))return mwPriceContext_(inv);
- if(!inv.registrationEventId)return{legacy:true};
+ if(!inv.registrationEventId){
+  var credit=mwPersonalCredit_({invitationId:inv.id,checkout:{method:inv.method,url:inv.url,revision:inv.id}});
+  var context=credit?mwPriceContext_(inv):{legacy:true};
+  if(inv.meeting)context.meeting={title:inv.meeting.title,starts_at:inv.meeting.starts_at,amount:inv.amount,method:inv.method};
+  return context;
+ }
  if(!inv.registrationEventGrantId)throw Error('invalid_invitation');
  var c=mwEventRpc_('marathon_returning_context',{event_id:inv.registrationEventId,grant_id:inv.registrationEventGrantId});
  if(!c||!c.event||!c.student||c.event.id!==inv.registrationEventId||mwName_(c.student.first)!==mwName_(inv.first)||mwName_(c.student.last)!==mwName_(inv.last)||mwPhone_(c.student.parent_phone,false)!==inv.phone)throw Error('invitation_identity');

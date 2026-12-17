@@ -50,14 +50,20 @@ export async function marathonRequest(request,env,fetchImpl,{json,validateTurnst
 }
 
 function publicReturningContext(c){
+ let meetingInfo={};
+ if(c?.meeting){
+  const {title,starts_at,amount,method}=c.meeting;
+  if(typeof title!=='string'||!title||title.length>200||typeof starts_at!=='string'||!Number.isFinite(Date.parse(starts_at))||!Number.isFinite(amount)||amount<=0||amount>10000||!['cash','grow'].includes(method))throw Error('invalid_meeting');
+  meetingInfo={meeting:{title,starts_at,amount,method}};
+ }
  if(c&&c.personal_credit===true){
   if(typeof c.submitted!=='boolean')throw Error('invalid_context');
-  if(!c.submitted)return {personal_credit:true,submitted:false};
+  if(!c.submitted)return {personal_credit:true,submitted:false,...meetingInfo};
   const status=c.checkout?.paymentStatus;
   if(!['ready','pending','recorded','review'].includes(status))throw Error('invalid_context');
-  return {personal_credit:true,submitted:true,checkout:{paymentStatus:status,...(status==='ready'?{payment:safePayment(c.checkout.payment)}:{})}};
+  return {personal_credit:true,submitted:true,...meetingInfo,checkout:{paymentStatus:status,...(status==='ready'?{payment:safePayment(c.checkout.payment)}:{})}};
  }
- if(c&&c.legacy===true)return{legacy:true};
+ if(c&&c.legacy===true)return{legacy:true,...meetingInfo};
  const e=c&&c.event,s=c&&c.student;
  if(!e||!s||typeof e.id!=='string'||typeof e.title!=='string'||e.title.length>160||!Number.isInteger(e.quoted_agorot)||e.quoted_agorot<=0||e.quoted_agorot>1000000||!['unregistered','pending','recorded','review','closed'].includes(c.payment_status))throw Error('invalid_context');
  for(const k of ['first','last','parent_name','parent_phone','school_name'])if(typeof s[k]!=='string'||s[k].length>160)throw Error('invalid_context');

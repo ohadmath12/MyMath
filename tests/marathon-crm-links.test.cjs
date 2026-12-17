@@ -14,3 +14,15 @@ assert.throws(()=>ctx.mwAdminCreateInvitation({}),/בעל החשבון/);
 assert.throws(()=>ctx.mwAdminRevokeInvitation({}),/בעל החשבון/);
 assert.equal(ctx.mwCrmPersonalLinks_({...a,action:'savePaymentSettings'}).code,'unauthorized');
 console.log('PASS: verified manager required for list/create/revoke; no anonymous or gateway-only admin access; original owner RPCs remain protected');
+
+{
+ const id='11111111-1111-4111-8111-111111111112',target='11111111-1111-4111-8111-111111111113';
+ const selected={command_id:id,target_id:target,target_kind:'internal',title:'מרתון דמה',starts_at:'2030-01-10T11:00:00Z',amount_agorot:12000,method:'grow'};
+ let expected={...selected},stored=null;
+ ctx.UrlFetchApp.fetch=(url)=>({getResponseCode:()=>200,getContentText:()=>JSON.stringify(url.endsWith('billing_manager')?true:expected)});
+ ctx.mwCreateInvitation_=(d,priceOnly,meeting)=>{assert.equal(priceOnly,true);stored=meeting;return {url:'demo'}};
+ const input={...a,action:'create_target_price',data:{commandId:id,target_kind:'internal',target_id:target,method:'grow',amount:120}};
+ assert.equal(ctx.mwCrmPersonalLinks_(input).ok,true);assert.equal(stored.title,selected.title);assert.equal(stored.id,target);
+ expected={...selected,amount_agorot:10000};stored=null;
+ assert.equal(ctx.mwCrmPersonalLinks_(input).ok,false);assert.equal(stored,null);
+}
