@@ -34,7 +34,7 @@ console.log('PASS: CRM checkout permits unpaid, prevents repeated paid checkout,
  ctx.SpreadsheetApp={openById:()=>({getSheetByName:()=>log})};
  ctx.mwEventRpc_=(name,args)=>{
   if(name==='marathon_price_status'){assert.equal(args.invitation_id,id);return{state};}
-  assert.equal(name,'import_marathon_registration');assert.equal(args.p.source_key,'receipt:'+id);
+  assert.equal(name,'import_marathon_registration');assert.equal(args.p.source_key,'receipt:'+id);assert.equal(args.p.price_invitation,true);
   assert.equal(args.p.quoted_agorot,12000);assert.equal(args.p.received_agorot,0);imports++;
   return {id};
  };
