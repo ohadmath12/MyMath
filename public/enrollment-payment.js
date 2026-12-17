@@ -74,11 +74,15 @@
       var familyLink=document.createElement('a');familyLink.href=terms.family_url;familyLink.target='_top';familyLink.className='btn btn-primary';familyLink.textContent='להמשך ההרשמה המשפחתית והתשלום המשותף';target.appendChild(familyLink);return;
     }
     if (paymentButton && terms.initial_agorot > 0 && !cashFirst(terms) && safeLink(terms.payment_url)) {
+      if(!savedLinkReady){
+        var hold=document.createElement('p');hold.textContent='ההרשמה שמורה. נדרשת בדיקת המרכז לפני התשלום.';target.appendChild(hold);return;
+      }
       var a = document.createElement('a'); a.href = terms.payment_url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.className = 'btn btn-primary'; a.textContent = (recurringInitial ? 'לתשלום הראשון ולהקמת הוראת קבע · ' : 'לתשלום מאובטח ב־Grow · ') + amount; target.appendChild(a);
       var note = document.createElement('p'); note.textContent = 'אם כבר שילמתם, אין לשלם שוב. פתיחת הקישור או השלמת ההרשמה אינן אישור שהתקבל תשלום.'; target.appendChild(note);
     }
   }
   var signedView = null;
+  var savedLinkReady = false;
   function prepareAgreement(terms) {
     var target = document.getElementById('agreement-quote');
     if (!target) return; // An older cached HTML document can still finish its original form.
@@ -123,7 +127,7 @@
       var c = window.ENROLLMENT_PAYMENT_CONFIG;
       fetch(c.url + '/rest/v1/rpc/registration_payment_terms', {method:'POST',headers:{'Content-Type':'application/json',apikey:c.key},body:JSON.stringify({kind:kind,token:token})})
         .then(function (r) { if (!r.ok) throw Error('terms_failed'); return r.json(); })
-        .then(function (r) {
+        .then(async function (r) {
           if (!r.ok) throw Error('invalid_link');
           terms = r.terms; verified = r.payment_verified === true;
           if (terms && (!Number.isInteger(terms.initial_agorot) || terms.initial_agorot<0 || !/^\d{4}-\d{2}-01$/.test(terms.service_month) || ['cash','recurring'].indexOf(terms.monthly_method)<0 || (!cashFirst(terms)&&terms.initial_agorot>0&&!safeLink(terms.payment_url)))) throw Error('invalid_terms');
@@ -156,6 +160,19 @@
           prepareAgreement(terms);
           resuming = r.registration_saved === true;
           var embedded = terms.new_siblings && window.parent !== window && new URLSearchParams(location.search).get('family_embed') === '1';
+          if(resuming&&!verified&&!embedded&&!terms.new_siblings&&terms.payment_url){
+            try{
+              var statusResponse=await fetch(c.url+'/rest/v1/rpc/registration_grow_status',{
+                method:'POST',headers:{'Content-Type':'application/json',apikey:c.key},
+                body:JSON.stringify({kind:kind,token:token,refresh:true}),signal:window.CheckoutFlow.timeoutSignal(12000)
+              });
+              var status=await statusResponse.json();
+              if(statusResponse.ok&&status.ok===true){
+                if(status.paid===true)verified=true;
+                savedLinkReady=status.state==='pending'&&status.paid===false&&status.can_complete===false;
+              }
+            }catch(e){savedLinkReady=false;}
+          }
           if (embedded) { box.hidden=true; } else {
             render(box,resuming);
 

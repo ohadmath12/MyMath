@@ -518,6 +518,7 @@
       payload.agreement_view = view;
     }
     setLoadingState(true);
+    if (!familyEmbedded && window.CheckoutFlow) window.CheckoutFlow.cancelRecovery();
 
     var payWindow=null;if(!familyEmbedded&&!(window.EnrollmentPayment&&window.EnrollmentPayment.isDeferred&&window.EnrollmentPayment.isDeferred())){payWindow=window.open('about:blank','mythematix-payment');if(payWindow)payWindow.opener=null;}
     fetch(ENDPOINT.replace(/\/api\/register$/,'/api/checkout'), {
@@ -525,16 +526,28 @@
       // text/plain keeps the GitHub Pages request CORS-simple; the Worker still
       // parses and validates the body as JSON.
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(payload),
+      signal: window.CheckoutFlow.timeoutSignal(45000)
     })
       .then(function (res) {
         return res.json();
       })
       .then(function (response) {
+        if (!response || response.ok!==true || (!response.checkout_token&&!response.registrationId)) throw Error('checkout_unconfirmed');
         setLoadingState(false);
         if (response && response.ok && response.checkout_token) {
           if(familyEmbedded){window.parent.postMessage({type:'mythematix-family-child-draft',token:familyChildToken,checkout_token:response.checkout_token},location.origin);return;}
-          window.CheckoutFlow.start([response.checkout_token],response.payment_url);
+          if(response.state==='checking_payment'){
+            if(payWindow)payWindow.close();
+            return window.CheckoutFlow.recover(leadToken?'lead':'trial',leadToken||trialToken,{attempted:true,receipt:response.checkout_token});
+          }
+          if(response.payment_url&&payWindow){
+            window.CheckoutFlow.trackOpened(leadToken?'lead':'trial',leadToken||trialToken,response.checkout_token);
+          }else if(response.payment_url){
+            return window.CheckoutFlow.recover(leadToken?'lead':'trial',leadToken||trialToken,{attempted:true,receipt:response.checkout_token});
+          }else{
+            window.CheckoutFlow.start([response.checkout_token],'');
+          }
           if(payWindow&&response.payment_url){payWindow.location.href=response.payment_url;}else if(payWindow){payWindow.close();}
           return;
         }
@@ -549,18 +562,20 @@
           showSuccess(response.registrationId);
           if (window.EnrollmentPayment) window.EnrollmentPayment.completed();
           if (familyEmbedded) window.parent.postMessage({type:'mythematix-family-child-saved',token:familyChildToken},location.origin);
-        } else {
-          resetTurnstile();
-          showFormError('לא הצלחנו לשמור את ההרשמה. ודאו שהתשלום אושר ונסו שוב; אין לשלם שוב.');
-          if(familyEmbedded)window.parent.postMessage({type:'mythematix-family-child-error',token:familyChildToken},location.origin);
         }
       })
       .catch(function () {
         if(payWindow)payWindow.close();
-        setLoadingState(false);
         resetTurnstile();
-        showFormError('לא הצלחנו לשמור את ההרשמה. ודאו שהתשלום אושר ונסו שוב; אין לשלם שוב.');
-          if(familyEmbedded)window.parent.postMessage({type:'mythematix-family-child-error',token:familyChildToken},location.origin);
+        function tryAgain(){
+          setLoadingState(false);
+          showFormError('שמירת ההרשמה לא אושרה. אפשר לנסות שוב עם הפרטים שכבר מילאתם.');
+        }
+        if(!familyEmbedded&&(leadToken||trialToken)&&window.CheckoutFlow){
+          return window.CheckoutFlow.recover(leadToken?'lead':'trial',leadToken||trialToken,{attempted:true,onMissing:tryAgain});
+        }
+        tryAgain();
+        if(familyEmbedded)window.parent.postMessage({type:'mythematix-family-child-error',token:familyChildToken},location.origin);
       });
   });
 })();
