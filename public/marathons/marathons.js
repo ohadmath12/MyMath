@@ -65,7 +65,7 @@ function renderPersonal(result){
  var heading=document.getElementById('payment-heading'),message=document.getElementById('payment-message');
  if(personalState==='recorded'){
   heading.textContent='התשלום התקבל וההרשמה למרתון הושלמה';
-  message.textContent='ניצור קשר לתיאום הקבוצה והמועד.';
+  message.textContent='אין צורך בפעולה נוספת.';
  }else if(personalState==='paid_unassigned'){
   heading.textContent='התשלום התקבל';
   message.textContent='נעדכן אתכם לאחר שיוך התשלום למרתון.';
