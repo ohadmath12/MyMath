@@ -10,7 +10,7 @@ const forms=[
  ['lead','השלמת פרטי ליד','lead/index.html',[['personal','קישור אישי']]],
  ['trial','שיעור ניסיון','trial/index.html',[['public','קישור ציבורי'],['grow','שעה · אשראי'],['cash','שעה · מזומן'],['double-grow','שעתיים · אשראי'],['double-cash','שעתיים · מזומן'],['lead-grow','ליד קיים · אשראי'],['lead-cash','ליד קיים · מזומן'],['lead-double-grow','ליד קיים · שעתיים · אשראי'],['lead-double-cash','ליד קיים · שעתיים · מזומן']]],
  ['trial-sibling','שיעור ניסיון — אח נוסף','trial/index.html',[['grow','שעה · אשראי'],['cash','שעה · מזומן'],['double-grow','שעתיים · אשראי'],['double-cash','שעתיים · מזומן']]],
- ['marathon','מרתון','marathons/index.html',[['public','קישור ציבורי'],['grow','קישור אישי · אשראי'],['cash','קישור אישי · מזומן'],['returning','תלמיד חוזר · מרתון נוסף'],['recorded','תלמיד חוזר · תשלום שתועד']]]
+ ['marathon','מרתון','marathons/index.html',[['public','קישור ציבורי'],['grow','קישור אישי · אשראי'],['cash','קישור אישי · מזומן'],['paid-unassigned','תשלום שהתקבל · לפני בחירת מרתון'],['returning','תלמיד חוזר · מרתון נוסף'],['recorded','תלמיד חוזר · תשלום שתועד']]]
 ];
 function fixtures(kind,route){
  const cash=route.includes('cash'),double=route.includes('double');

@@ -70,7 +70,7 @@ async function scenario(browser,kind,route,entry){
   if(key==='marathon'){
    const data=payload();
    const meeting={title:f.event.title,starts_at:f.event.starts_at,amount:f.event.quoted_agorot/100,method:f.cash?'cash':'grow'};
-   responses.marathon=data.operation==='marathon_returning_context'?{ok:true,context:['returning','recorded'].includes(route)?{event:f.event,student:{first:'תלמיד',last:'לדוגמה',parent_phone:'0500000000',school_name:'',parent_name:''},payment_status:route==='recorded'?'recorded':'unregistered',can_submit:route!=='recorded'}:route==='grow'?{personal_credit:true,submitted:false,meeting}:route==='cash'?{legacy:true,meeting}:{legacy:true}}:{ok:true,amount:100,paymentStatus:f.cash?'cash':'ready',payment:{amount:100,url:examplePay}};
+   responses.marathon=data.operation==='marathon_returning_context'?{ok:true,context:['returning','recorded'].includes(route)?{event:f.event,student:{first:'תלמיד',last:'לדוגמה',parent_phone:'0500000000',school_name:'',parent_name:''},payment_status:route==='recorded'?'recorded':'unregistered',can_submit:route!=='recorded'}:route==='paid-unassigned'?{personal_credit:true,submitted:true,checkout:{paymentStatus:'paid_unassigned'}}:route==='grow'?{personal_credit:true,submitted:false,meeting}:route==='cash'?{legacy:true,meeting}:{legacy:true}}:{ok:true,amount:100,paymentStatus:f.cash?'cash':'ready',payment:{amount:100,url:examplePay}};
   }
   if(method==='POST'&&Object.hasOwn(responses,key))return req.fulfill({json:responses[key]});
   unexpected.push(method+' '+u.pathname);return req.abort();
@@ -101,6 +101,10 @@ async function scenario(browser,kind,route,entry){
   }else if(route==='saved-paid'){
    await page.locator('#success-card').waitFor();await page.getByText('קבלת התשלום אושרה על ידי המרכז.',{exact:false}).last().waitFor();
    await capture('הרשמה שמורה ותשלום מאומת');
+  }else if(route==='paid-unassigned'){
+   await page.locator('#success-card').getByText('התשלום התקבל',{exact:true}).waitFor();
+   if(await page.locator('#payment-link').isVisible())throw Error('Unexpected second payment');
+   await capture('תשלום התקבל · ממתין לשיוך למרתון');
   }else if(route==='recorded'){
    await page.locator('#success-card').getByText('התשלום התקבל וההרשמה למרתון הושלמה',{exact:true}).waitFor();
    await capture('תשלום שתועד');
