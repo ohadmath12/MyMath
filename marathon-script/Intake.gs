@@ -179,17 +179,19 @@ function mwPersonalCredit_(p){
  return !!(p.invitationId&&!p.registrationEventId&&p.checkout&&p.checkout.method==='grow'&&
   p.checkout.revision===p.invitationId&&/^https:\/\/ohad-lavon\.com\/forms\/pay\/#[a-f0-9]{64}$/.test(p.checkout.url));
 }
-function mwPriceResponse_(id,terms,state){
- if(!state){
-  try{state=mwEventRpc_('marathon_price_status',{invitation_id:id}).state;}
+function mwPriceResponse_(id,terms,status){
+ if(!status){
+  try{status=mwEventRpc_('marathon_price_status',{invitation_id:id});}
   catch(e){return{ok:true,paymentStatus:'pending'};}
  }
- if(state==='paid')return{ok:true,paymentStatus:'recorded'};
+ var state=status&&status.state;
+ if(state==='paid')return{ok:true,paymentStatus:status.target_confirmed===true?'recorded':'paid_unassigned'};
  if(state==='pending')return{ok:true,paymentStatus:'ready',payment:{amount:terms.amount,url:mwGrowUrl_(terms.url)}};
  return{ok:true,paymentStatus:state==='missing'?'pending':'review'};
 }
 function mwPriceContext_(inv){
- var state=mwEventRpc_('marathon_price_status',{invitation_id:inv.id}).state;
+ var status=mwEventRpc_('marathon_price_status',{invitation_id:inv.id});
+ var state=status&&status.state;
  var log=SpreadsheetApp.openById(MW_BOOK).getSheetByName(MW_LOG),row;
  if(log&&log.getLastRow()>1){
   var hit=log.getRange(2,1,log.getLastRow()-1,1).createTextFinder(inv.id).matchEntireCell(true).findNext();
@@ -199,7 +201,7 @@ function mwPriceContext_(inv){
  if(!row)return{personal_credit:true,submitted:true,checkout:{paymentStatus:'review'}};
  var p=JSON.parse(row[18]);
  var exact=mwPersonalCredit_(p)&&p.id===inv.id&&p.invitationId===inv.id&&p.checkout.amount===inv.amount&&p.checkout.url===inv.url;
- var response=exact&&['נקלט','ממתין'].indexOf(row[13])>=0?mwPriceResponse_(inv.id,p.checkout,state):{paymentStatus:'review'};
+ var response=exact&&['נקלט','ממתין'].indexOf(row[13])>=0?mwPriceResponse_(inv.id,p.checkout,status):{paymentStatus:'review'};
  return{personal_credit:true,submitted:true,checkout:response};
 }
 // Read-only invitation context. Never syncs the queue or creates a checkout.

@@ -40,7 +40,7 @@ export async function marathonRequest(request,env,fetchImpl,{json,validateTurnst
   if(payload.operation==='marathon_returning_context')return json({ok:true,context:publicReturningContext(result.context)},200,request);
   if(!catalog){
    if(payload.form_version!==2&&payload.operation!=='marathon_returning_resume')return json({ok:true},200,request);
-   const paymentStatus=['ready','recorded','pending','review','cash'].includes(result.paymentStatus)?result.paymentStatus:'pending';
+   const paymentStatus=['ready','recorded','paid_unassigned','pending','review','cash'].includes(result.paymentStatus)?result.paymentStatus:'pending';
    return json({ok:true,paymentStatus,...(typeof result.eventTitle==='string'&&result.eventTitle.length<=160?{eventTitle:result.eventTitle}:{}),...(paymentStatus==='cash'&&Number.isFinite(result.amount)&&result.amount>0?{amount:result.amount}:{}),...(paymentStatus==='ready'?{payment:safePayment(result.payment)}:{})},200,request);
   }
   if(!Array.isArray(result.events))throw Error();
@@ -60,7 +60,7 @@ function publicReturningContext(c){
   if(typeof c.submitted!=='boolean')throw Error('invalid_context');
   if(!c.submitted)return {personal_credit:true,submitted:false,...meetingInfo};
   const status=c.checkout?.paymentStatus;
-  if(!['ready','pending','recorded','review'].includes(status))throw Error('invalid_context');
+  if(!['ready','pending','recorded','paid_unassigned','review'].includes(status))throw Error('invalid_context');
   return {personal_credit:true,submitted:true,...meetingInfo,checkout:{paymentStatus:status,...(status==='ready'?{payment:safePayment(c.checkout.payment)}:{})}};
  }
  if(c&&c.legacy===true)return{legacy:true,...meetingInfo};

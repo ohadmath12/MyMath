@@ -66,6 +66,9 @@ function renderPersonal(result){
  if(personalState==='recorded'){
   heading.textContent='התשלום התקבל וההרשמה למרתון הושלמה';
   message.textContent='ניצור קשר לתיאום הקבוצה והמועד.';
+ }else if(personalState==='paid_unassigned'){
+  heading.textContent='התשלום התקבל';
+  message.textContent='נעדכן אתכם לאחר שיוך התשלום למרתון.';
  }else if(personalState==='ready'&&!link.hidden){
   heading.textContent='הפרטים נשמרו. נותר להשלים תשלום';
   message.textContent='אפשר לחזור לקישור הזה להשלמת ההרשמה.';
@@ -91,6 +94,7 @@ function refreshPersonal(){
   if(!returningContext||!c||!c.event||c.event.id!==returningContext.event.id)throw Error();
   return showEventCheckout(c);
  }).catch(function(){
+  if(personalState==='paid_unassigned'){renderPersonal({paymentStatus:'paid_unassigned'});return;}
   renderPersonal({paymentStatus:'pending'});
   document.getElementById('payment-message').textContent='לא הצלחנו לבדוק כרגע. אפשר לנסות שוב מאותו קישור.';
  }).finally(function(){refreshBusy=false;check.disabled=false;});

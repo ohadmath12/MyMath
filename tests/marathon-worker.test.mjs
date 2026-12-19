@@ -31,7 +31,7 @@ test('a personal credit invitation resumes with only its validated status and pa
    async()=>Response.json({ok:true,context}));
   return {status:response.status,body:await response.json()};
  };
- for(const paymentStatus of ['pending','review','recorded','ready']){
+ for(const paymentStatus of ['pending','review','recorded','paid_unassigned','ready']){
   const payment={amount:120,url:'https://ohad-lavon.com/forms/pay/#'+'c'.repeat(64)};
   const {body}=await read({personal_credit:true,submitted:true,student:'private',checkout:{paymentStatus,payment,source:'secret'}});
   assert.deepEqual(body.context,{personal_credit:true,submitted:true,checkout:{paymentStatus,...(paymentStatus==='ready'?{payment}:{})}});
