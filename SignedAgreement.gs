@@ -73,13 +73,30 @@ function verifySignedAgreementExport_() {
   console.log('signed_agreement_google_pdf_valid pages=' + pages + ' image=true');
 }
 
+// Keep the existing links valid before and after moving the original folder.
+// Resolve only the two allowed paths, and reject ambiguous matches.
+function personalAgreementFolder_() {
+  var home = DriveApp.getRootFolder();
+  var systems = home.getFoldersByName('04 - מערכות ואוטומציות');
+  var parents = [home];
+  if (systems.hasNext()) parents.push(systems.next());
+  if (systems.hasNext()) throw Error('invalid_request');
+  var folder = null;
+  parents.forEach(function (parent) {
+    var matches = parent.getFoldersByName('MyTheMatix - מסמכים לחתימה אישית');
+    if (!matches.hasNext()) return;
+    var current = matches.next();
+    if (matches.hasNext() || (folder && current.getId() !== folder.getId())) throw Error('invalid_request');
+    folder = current;
+  });
+  if (!folder || folder.isTrashed()) throw Error('invalid_request');
+  return folder;
+}
+
 // Independently issued invitations for existing families. No enrollment or billing write.
 function manualAgreementRequest_(token) {
   if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) throw Error('invalid_request');
-  var roots = DriveApp.getRootFolder().getFoldersByName('MyTheMatix - מסמכים לחתימה אישית');
-  if (!roots.hasNext()) throw Error('invalid_request');
-  var root = roots.next();
-  if (roots.hasNext()) throw Error('invalid_request');
+  var root = personalAgreementFolder_();
   var configs = root.getFilesByName('request-' + checkoutHash_(token) + '.json');
   if (!configs.hasNext()) throw Error('invalid_request');
   var config = JSON.parse(configs.next().getBlob().getDataAsString('UTF-8'));
