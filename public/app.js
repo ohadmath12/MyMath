@@ -520,7 +520,9 @@
     setLoadingState(true);
     if (!familyEmbedded && window.CheckoutFlow) window.CheckoutFlow.cancelRecovery();
 
-    var payWindow=null;if(!familyEmbedded&&!(window.EnrollmentPayment&&window.EnrollmentPayment.isDeferred&&window.EnrollmentPayment.isDeferred())){payWindow=window.open('about:blank','mythematix-payment');if(payWindow)payWindow.opener=null;}
+    // A personal lead stays in the form until a signed draft is confirmed.
+    // Reuse the existing no-popup path, including the server-side status check.
+    var payWindow=null;if(!leadToken&&!familyEmbedded&&!(window.EnrollmentPayment&&window.EnrollmentPayment.isDeferred&&window.EnrollmentPayment.isDeferred())){payWindow=window.open('about:blank','mythematix-payment');if(payWindow)payWindow.opener=null;}
     fetch(ENDPOINT.replace(/\/api\/register$/,'/api/checkout'), {
       method: 'POST',
       // text/plain keeps the GitHub Pages request CORS-simple; the Worker still
@@ -569,7 +571,10 @@
         resetTurnstile();
         function tryAgain(){
           setLoadingState(false);
-          showFormError('שמירת ההרשמה לא אושרה. אפשר לנסות שוב עם הפרטים שכבר מילאתם.');
+          showFormError(leadToken&&!familyEmbedded
+            ? 'שמירת הטופס לא אושרה. הפרטים נשארו במסך הזה. אם כבר ניסיתם לשלם, אין לשלם שוב. אם טרם ניסיתם לשלם, אפשר לנסות לשמור שוב.'
+            : 'שמירת ההרשמה לא אושרה. אפשר לנסות שוב עם הפרטים שכבר מילאתם.');
+          if(leadToken&&!familyEmbedded)formError.scrollIntoView({block:'center'});
         }
         if(!familyEmbedded&&(leadToken||trialToken)&&window.CheckoutFlow){
           return window.CheckoutFlow.recover(leadToken?'lead':'trial',leadToken||trialToken,{attempted:true,onMissing:tryAgain});

@@ -19,7 +19,7 @@
  function start(items,url){receipts=items.map(function(x){return typeof x==='string'?x:x.checkout_token;});paymentUrl=url||'';active=true;if(panel)panel.hidden=false;document.querySelectorAll('#registration-section,#family-terms,#child-step,#family-payment').forEach(function(n){n.hidden=true;});draw('pending');panel.scrollIntoView({block:'start'});poll();}
  window.addEventListener('focus',function(){if(active)poll();});
  // Recover personal invitations by reading the durable draft. This path never submits the form.
- var singleGeneration=0,singleTimer=null;
+ var singleGeneration=0,singleTimer=null,pageEvents=null;
  function showSinglePanel(title,body){
   makePanel();panel.hidden=false;panel.replaceChildren();
   var h=document.createElement('h2');h.textContent=title;panel.appendChild(h);
@@ -28,6 +28,7 @@
  }
  async function recover(kind,token,options){
   var generation=++singleGeneration;
+  if(pageEvents)pageEvents.abort();
   clearTimeout(singleTimer);
   if(options.attempted)showSinglePanel('בודקים את ההרשמה','בודקים אם הפרטים והחתימה נשמרו.');
   var inFlight=false,known=!!options.receipt,first=true,paidObserved=false,emptyReads=0;
@@ -75,9 +76,22 @@
      retry(true);return;
     }else if(item.state==='pending'&&item.payment_state==='ready'&&safe(item.payment_url)){
      showSinglePanel('הפרטים נשמרו. נשאר רק התשלום','כבר שילמתם? המתינו לאישור התשלום.');
-     var a=document.createElement('a');a.href=item.payment_url;a.target='_blank';a.rel='noopener noreferrer';
+     var a=document.createElement('a');a.href=item.payment_url;a.target=kind==='lead'?'_self':'_blank';a.rel='noopener noreferrer';
      a.className='btn btn-primary checkout-resume-payment';a.textContent='להמשך התשלום המאובטח';panel.appendChild(a);
+     if(kind==='lead'){
+      if(pageEvents)pageEvents.abort();
+      pageEvents=new AbortController();
+      // Never restore a previously exposed payment link from the back-forward cache.
+      window.addEventListener('pagehide', function(){
+       if(generation!==singleGeneration)return;
+       a.hidden=true;cancelRecovery();
+       window.addEventListener('pageshow',function(e){
+        if(e.persisted)void recover(kind,token,{attempted:true,receipt:item.checkout_token});
+       },{once:true});
+      },{once:true,signal:pageEvents.signal});
+     }
      a.addEventListener('click',function(){
+      if(kind==='lead')return;
       // Keep the browser's normal link navigation, then switch this page to status tracking.
       setTimeout(function(){if(generation===singleGeneration){cancelRecovery();trackOpened(kind,token,item.checkout_token);}},0);
      });
